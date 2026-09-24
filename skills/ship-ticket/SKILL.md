@@ -159,6 +159,4 @@ keep going.
 Each dispatch already isolates one ticket in its own ws. To fan several out,
 invoke dispatch once per ticket — each gets its own worktree, branch, and tmux
 session running in parallel. To also run apps side-by-side across those
-worktrees, run whatever per-worktree setup your repo needs. For heavier
-orchestration (status tracking, cross-agent messaging, coordinated merges), use
-the `coordinator` / `workmux` tooling instead.
+worktrees, run whatever per-worktree setup your repo needs.

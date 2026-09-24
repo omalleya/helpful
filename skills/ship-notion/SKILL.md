@@ -169,8 +169,7 @@ it with the questions called out over stopping.
 
 Each dispatch isolates one ticket in its own ws. To fan several out, invoke
 dispatch once per ticket — each gets its own worktree, branch, tmux session, and
-private Notion plan page. For heavier orchestration, use the `coordinator` /
-`workmux` tooling.
+private Notion plan page.
 
 > ship-notion ends at a published, reviewable plan. To take a ticket all the way
 > to a draft PR autonomously, use `ship-ticket`; to just create a bare ws with

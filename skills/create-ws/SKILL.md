@@ -71,8 +71,7 @@ boots the Claude pane straight into that skill. Shapes to support:
      `--prompt "<the task>"`; when you already hold context the cold pane would
      lack (a diagnosis, a plan, findings from this conversation), first write a
      self-contained brief into the worktree (`PLAN.md`/`TASK.md`, or use
-     `--brief`) and `--prompt` the pane to read it and begin. **Never implement
-     the task in the invoking session.**
+     `--brief`) and `--prompt` the pane to read it and begin.
    - **No directive and only a bare branch name** → omit `--prompt`; the pane
      stays idle for the user to drive. There is nothing to run.
 
@@ -155,14 +154,6 @@ boots the Claude pane straight into that skill. Shapes to support:
   Before handing off, verify `tmux show-options -wv -t <pane> window-size`
   returns `latest`; restore it with `tmux set-option -w -t <pane> window-size latest`
   if needed.
-- Without `--prompt`, this only creates the workspace and ready agent REPLs —
-  it starts no task; use that for a bare branch with no work attached. With
-  `--prompt` (e.g. the `ship-ticket` flow) the Claude pane boots straight into
-  that work. To start any _other_ task, pass it via `--prompt`, or — when you
-  hold context the fresh pane would lack — write a self-contained brief into
-  the worktree (`PLAN.md`/`TASK.md`) and `--prompt` the pane to read it and
-  begin. Either way the work runs in the new pane, **never** in the session
-  that invoked create-ws.
 - A fresh worktree may need dependencies installed before builds/tests pass —
   use `--setup "pnpm install"` (or the repo's equivalent) to kick that off.
 - Some projects need an extra per-worktree setup command to run multiple app

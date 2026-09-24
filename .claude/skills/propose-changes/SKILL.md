@@ -48,4 +48,4 @@ Every proposed change must trace to an acceptance criterion or a necessary suppo
 
 End by offering to implement the proposal (or a chosen subset).
 
-DON'T BE LAZY — read the actual ticket and the actual code; do not propose against assumptions.
+Base every proposed change on the ticket and code you read this session, not on assumptions.

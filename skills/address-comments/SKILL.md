@@ -134,8 +134,7 @@ intermediate commit was tested in isolation when only the completed batch was
 verified. If a batch cannot be separated safely, shrink it and verify again.
 
 While checks run, wait for output with bounded waits rather than repeatedly
-polling processes or rereading unchanged files. Send a useful progress update
-at least every 60 seconds, identifying the active check or blocker.
+polling processes or rereading unchanged files.
 
 Commit with a message matching the branch's convention (check `git log`) —
 lowercase, imperative, no conventional-commit prefix — and reference the comment

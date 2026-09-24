@@ -138,7 +138,7 @@ cited lines). Then respond in chat in this exact shape:
 
 ```
 ## 📋 What this PR does (vs. <ticket id or "PR intent">)
-<3–8 bullets: the change in plain language, mapped to what the ticket asked for.
+<Short bullets: the change in plain language, mapped to what the ticket asked for.
 Call out anything the ticket asked for that the PR does NOT do, and anything the
 PR does that the ticket did not ask for.>
 

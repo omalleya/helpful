@@ -79,8 +79,7 @@ whole doc.
 - Don't @-mention or share anyone — comments on a private doc stay between you
   and the user.
 - Don't wholesale-rewrite a section the user wrote in their own voice; weave the
-  change in minimally, or raise it in chat (same spirit as the PR "never
-  overwrite a human-edited body" rule).
+  change in minimally, or raise it in chat.
 - Don't pad the doc — cutting is as valid as adding.
 
 ## Note on local files

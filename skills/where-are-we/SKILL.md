@@ -7,7 +7,7 @@ Summarize the recent session activity. Be brief — brevity is the top priority.
 ## Format
 
 - Use bullet points, never paragraphs
-- One short line per bullet (aim for <80 chars)
+- One short line per bullet
 - Group into at most 2 sections if useful: **Done** and **Open**
 - Skip section headers entirely if there are only a few items
 - No preamble, no closing summary
@@ -33,4 +33,4 @@ Summarize the recent session activity. Be brief — brevity is the top priority.
 - Next: fix the failing assertions in bar.test.ts
 ```
 
-Keep it tight. If unsure whether to include a bullet, leave it out.
+If unsure whether to include a bullet, leave it out.

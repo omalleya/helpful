@@ -19,11 +19,11 @@ only investigates and reports.
      `gh api repos/<owner>/<repo>/issues/<n>/comments`
    - Reviews:
      `gh api repos/<owner>/<repo>/pulls/<n>/reviews`
-3. **Filter out bot/automation noise** — skip comments from bots and service
-   accounts (`unblocked[bot]`, `linear-code[bot]`, coverage/review-app/
-   linkback comments, "✅ No issues found", etc.).
-   Focus on real human reviewers or legitimate automated comments from Unblocked, Cursor or Claude. Mention in one line that bot comments
-   were skipped, but don't itemize them.
+3. **Filter out bot/automation noise.** Keep human reviewers and code-review
+   findings from Unblocked, Cursor, or Claude. Skip everything else from bots
+   and service accounts: `linear-code[bot]`, coverage/review-app/linkback
+   comments, "✅ No issues found" summaries, etc. Mention in one line that bot
+   comments were skipped, but don't itemize them.
 4. Skip comments the author has already resolved or replied to, unless
    the reply leaves an open question.
 
@@ -32,10 +32,10 @@ only investigates and reports.
 For each human comment, actually read the referenced code in the current
 session — open the file at the cited `path:line`, read enough
 surrounding context to understand what the reviewer is pointing at, and
-check tests or callers when the comment is about behavior. Follow the
-evidence contract in `.claude/rules/answering-questions.md`: cite
+check tests or callers when the comment is about behavior. Cite
 `file:line` for factual claims, label inference as inference, and flag
-anything you can't verify. If a comment questions an intentional design
+anything you can't verify; follow the repo's evidence rules if it has them
+(e.g. `.claude/rules/`). If a comment questions an intentional design
 decision (e.g. one with a test asserting the current behavior), say so
 and surface it as the user's call rather than silently picking a side.
 
