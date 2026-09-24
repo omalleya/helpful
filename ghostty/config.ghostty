@@ -1,6 +1,8 @@
 background-opacity = 0.9
 background-blur = 15
 
+theme = GitLab Dark Grey
+
 tab-inherit-working-directory=true
 split-inherit-working-directory=true
 

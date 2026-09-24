@@ -10,6 +10,34 @@
         ]
       }
     ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "command": "SUPERSET_AGENT_ID=codex \"/Users/aidan/.superset/hooks/notify.sh\"",
+            "type": "command"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "command": "bash '/Users/aidan/.codex/herdr-agent-state.sh' session",
+            "timeout": 10,
+            "type": "command"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @codex idle",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [
@@ -22,8 +50,8 @@
       {
         "hooks": [
           {
-            "type": "command",
-            "command": "SUPERSET_AGENT_ID=codex \"/Users/aidan/.superset/hooks/notify.sh\""
+            "command": "SUPERSET_AGENT_ID=codex \"/Users/aidan/.superset/hooks/notify.sh\"",
+            "type": "command"
           }
         ]
       }
@@ -60,27 +88,8 @@
       {
         "hooks": [
           {
-            "type": "command",
-            "command": "SUPERSET_AGENT_ID=codex \"/Users/aidan/.superset/hooks/notify.sh\""
-          }
-        ]
-      }
-    ],
-    "SessionStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "SUPERSET_AGENT_ID=codex \"/Users/aidan/.superset/hooks/notify.sh\""
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @codex idle",
-            "timeout": 3
+            "command": "SUPERSET_AGENT_ID=codex \"/Users/aidan/.superset/hooks/notify.sh\"",
+            "type": "command"
           }
         ]
       }

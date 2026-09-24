@@ -1,5 +1,5 @@
 {
-  "_note": "Portable TEMPLATE — NOT symlinked. The live ~/.claude/settings.json is app-rewritten (atomic writes break symlinks) and holds work-specific marketplaces/plugins, so it stays local. This captures the portable pieces — most importantly the agent-state hooks that drive the tmux session-switcher glyphs (set-agent-state.sh @claude). Merge changes by hand; keep secrets and work-specific entries only in the live file.",
+  "_note": "Portable TEMPLATE \u2014 NOT symlinked. The live ~/.claude/settings.json is app-rewritten (atomic writes break symlinks) and holds work-specific marketplaces/plugins, so it stays local. This captures the portable pieces \u2014 most importantly the agent-state hooks that drive the tmux session-switcher glyphs (set-agent-state.sh @claude). Merge changes by hand; keep secrets and work-specific entries only in the live file.",
   "permissions": {
     "allow": [
       "Bash(npm run generate-graphql-typescript:*)",
@@ -20,7 +20,9 @@
       "Bash(bash */.claude/skills/create-pr/scripts/*.sh *)",
       "Bash(bash */.claude/skills/grumpy-review/scripts/*.sh *)"
     ],
-    "deny": ["Bash(terraform apply:*)"],
+    "deny": [
+      "Bash(terraform apply:*)"
+    ],
     "defaultMode": "auto"
   },
   "hooks": {
@@ -65,7 +67,7 @@
     "PreToolUse": [
       {
         "id": "block-reset-hard-local",
-        "description": "Block reset hard to local refs — rewrites or discards local commit history",
+        "description": "Block reset hard to local refs \u2014 rewrites or discards local commit history",
         "operation": "git-reset-hard",
         "deny-targets": [
           "HEAD~*",
@@ -73,22 +75,22 @@
           "HEAD@*"
         ],
         "action": "deny",
-        "reason": "Rewinding local commits can cause data loss — confirm this is intentional before proceeding"
+        "reason": "Rewinding local commits can cause data loss \u2014 confirm this is intentional before proceeding"
       },
       {
         "id": "block-push-main",
-        "description": "Block direct push to main or master — these require a PR",
+        "description": "Block direct push to main or master \u2014 these require a PR",
         "operation": "git-push-direct",
         "deny-branches": [
           "main",
           "master"
         ],
         "action": "deny",
-        "reason": "Direct push to main/master not permitted — open a PR"
+        "reason": "Direct push to main/master not permitted \u2014 open a PR"
       },
       {
         "id": "block-gh-api-delete",
-        "description": "Block gh api DELETE calls — these are irreversible",
+        "description": "Block gh api DELETE calls \u2014 these are irreversible",
         "operation": "gh-api",
         "deny-methods": [
           "DELETE"
@@ -105,7 +107,7 @@
       },
       {
         "id": "block-rm-home",
-        "description": "Block rm targeting home directory — rm ~/ would destroy the user environment",
+        "description": "Block rm targeting home directory \u2014 rm ~/ would destroy the user environment",
         "pattern": "rm\\b[^&|;\\n]*\\s~/",
         "action": "deny",
         "reason": "Removing files from the home directory root requires manual confirmation"
