@@ -146,6 +146,7 @@ reach the popup — `display-popup` runs a non-interactive shell that never sour
 | ------------------ | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **fzf ≥ 0.73**     | the `prefix + s` popup and its `/` search | the search mode uses `enable-search`/`change-header`/`rebind`/`backward-eof`/`$FZF_INPUT_STATE`; older fzf errors out. `brew install fzf`.                             |
 | **tmux ≥ 3.2**     | `display-popup` used by `bind s`          | `brew install tmux`.                                                                                                                                                   |
+| **Python ≥ 3.9**   | pane-level agent status and hook handling | Uses the standard library; no Python packages to install. |
 | **node ≥ 20**      | the `prefix + b` board                    | only to run the committed bundle. tmux inherits `PATH` from the shell that started the server, so a node installed since then needs `tmux kill-server` to be seen.     |
 | **gh**             | PR chips, and every derived stage         | authenticated (`gh auth login`). Without it stages fall back to branch-only: `unclassified` or `in-progress`.                                                          |
 | **TPM** (optional) | `tmux-resurrect` + `tmux-continuum`       | `git clone https://github.com/tmux-plugins/tpm ~/.config/tmux/plugins/tpm`, then `prefix + I`. Without it the switcher still works; only session save/restore is lost. |
@@ -186,6 +187,25 @@ reach the popup — `display-popup` runs a non-interactive shell that never sour
 
 The cursor is anchored to a session, not a slot: when a PR lands and its card
 jumps columns under you, the cursor follows it.
+
+### Agent indicators
+
+`C` identifies Claude and `X` identifies Codex: `!` needs input, `▶` is working,
+`✓` finished, and `·` is idle. Status is recorded per pane and summarized per
+session in that priority order, so a working agent cannot hide another agent's
+input request. The list refreshes every two seconds; the board uses the same data.
+
+Hooks live in `codex/hooks.json` and the Claude settings template. Keep the live
+`~/.claude/settings.json` status hooks in sync with the template. Review newly
+added Codex hooks in `/hooks` before using them; existing hook command definitions
+are preserved. Existing agents populate pane status on their next lifecycle event.
+
+Interruptions, tool failures, session exits, and subagent events have separate
+handling. Claude has no interrupt hook, so its explicit transcript interruption
+marker is used as a best-effort fallback. Permission status may remain waiting
+until the approved tool returns, because there is no approval-resolved hook.
+
+Run status regression tests with `python3 -m unittest discover -s tmux/tests -v`.
 
 ### Stage keys outside the popups
 

@@ -32,9 +32,7 @@ ORDER_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/tmux/session-order"
 PR_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/tmux-session-switcher/pr"
 # Seconds a cached PR entry stays fresh before a warm refetches it.
 PR_TTL=90
-# Touched by a warm whenever a PR's cached state actually changes. The periodic
-# tick reloads the list only when it sees this, so chips refresh without
-# disturbing the cursor or live preview when nothing changed.
+# PR cache change marker, cleared by the periodic list refresh.
 PR_DIRTY="$PR_CACHE_DIR/.dirty"
 # Machine-local Linear workspace slug, one line (e.g. `acme`). Kept out of this
 # public repo; $LINEAR_WORKSPACE overrides it.
@@ -47,6 +45,7 @@ TOAST_TTL=3
 # Absolute path to this script, so fzf key bindings can re-invoke its
 # --* subcommands. Defined before the dispatch below, which references it.
 SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+AGENT_STATE="$(python3 -c 'import pathlib,sys; print(pathlib.Path(sys.argv[1]).resolve().with_name("agent-state.py"))' "$SELF")"
 
 # ── Search mode (vim-style `/`) ─────────────────────────────────────────────
 # Hotkey mode is fzf's --disabled state: the single letters below are actions,
@@ -168,15 +167,25 @@ resolve_stage() {
 
 # ── Session list ───────────────────────────────────────────────────────────
 
-# Automatic agent-state glyph, rendered after the name — a second axis
-# independent of the manual @state phase emoji before it. Fed by each agent's
-# lifecycle hooks via set-agent-state.sh (@claude / @codex). working ▶ (cyan),
-# blocked/awaiting-you ! (red); idle/finished shows nothing.
+# Agent status is independent of the worktree's manual/PR-derived stage.
 agent_glyph() {
   case "$2" in
     working) printf '\033[36m%s▶\033[0m' "$1" ;;
     waiting) printf '\033[31m%s!\033[0m' "$1" ;;
+    done)    printf '\033[32m%s✓\033[0m' "$1" ;;
+    idle)    printf '\033[90m%s·\033[0m' "$1" ;;
   esac
+}
+
+session_agent_states() {
+  local name claude codex
+  while IFS=$'\t' read -r name claude codex; do
+    if [ "$name" = "$1" ]; then
+      printf '%s %s\n' "$claude" "$codex"
+      return
+    fi
+  done <<< "$agent_states"
+  printf '%s\n' '- -'
 }
 
 # Display copy of a session name, capped at 20 columns so long worktree names
@@ -242,10 +251,13 @@ effective_order() {
 # and the emoji-prefixed display column (field 2), prefixed with a 1-based
 # row number so digit keys can jump straight to it.
 list_sessions() {
+  local agent_states
+  agent_states=$(python3 "$AGENT_STATE" --snapshot)
   ordered_rows '#{session_name}	#{?@state,#{@state},none}	#{session_windows}	#{?session_attached,*,-}	#{?@claude,#{@claude},-}	#{?@codex,#{@codex},-}	#{pane_current_path}' \
   | { index=0; while IFS=$'\t' read -r name state windows attached claude codex path; do
       index=$((index + 1))
       [ "$attached" = - ] && attached=""
+      read -r claude codex <<< "$(session_agent_states "$name")"
       [ "$claude" = - ] && claude=""
       [ "$codex" = - ] && codex=""
       [ "$state" = none ] && state=""
@@ -269,12 +281,15 @@ list_sessions() {
 
 emit_json() {
   local first=1
+  local agent_states
+  agent_states=$(python3 "$AGENT_STATE" --snapshot)
   printf '['
   # Every conditional needs a non-empty false-branch: tmux swallows the tab that
   # follows a `#{?cond,x,}`, which would silently shift every later field.
   ordered_rows '#{session_name}	#{?@state,#{@state},-}	#{session_windows}	#{?session_attached,1,0}	#{?@claude,#{@claude},-}	#{?@codex,#{@codex},-}	#{pane_current_path}' \
   | while IFS=$'\t' read -r name state windows attached claude codex path; do
       local branch cache prState="" prDraft="" prNumber="" prUrl="" prTitle=""
+      read -r claude codex <<< "$(session_agent_states "$name")"
       [ "$state" = - ] && state=""
       [ "$claude" = - ] && claude=""
       [ "$codex" = - ] && codex=""
@@ -497,20 +512,12 @@ warm_prs() {
   rmdir "$lock" 2>/dev/null || true
 }
 
-# fzf `every` handler: refresh the live preview, kick a background warm, and
-# reload the list only when a warm has actually changed a chip — so the cursor
-# and preview aren't disturbed on ticks where nothing changed. Yields entirely
-# while a toast is up, which would otherwise be refreshed away before it could
-# be read. Prints the fzf actions to run on stdout.
+# Keep agent status live while fzf preserves the selected session with --track.
 tick() {
   ( "$SELF" --warm-prs >/dev/null 2>&1 & )
   if toast_active; then printf 'ignore\n'; return 0; fi
-  printf 'refresh-preview'
-  if [ -e "$PR_DIRTY" ]; then
-    rm -f "$PR_DIRTY"
-    printf '+reload(%s --list)' "$SELF"
-  fi
-  printf '\n'
+  rm -f "$PR_DIRTY"
+  printf 'refresh-preview+reload(%s --list)\n' "$SELF"
 }
 
 # Query gh for the PR of the branch checked out in $2 (worktree path) and cache

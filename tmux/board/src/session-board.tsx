@@ -609,13 +609,12 @@ function PrChip({ pr }: { pr: Session["pr"] }) {
   );
 }
 
-/**
- * Agent run state, fed by the Claude/Codex lifecycle hooks via
- * set-agent-state.sh. Idle and finished agents render nothing.
- */
+/** Agent status summarized across the session's panes. */
 function AgentChip({ label, state }: { label: string; state: string }) {
   if (state === "working") return <Text color="cyan">{`  ${label}▶`}</Text>;
   if (state === "waiting") return <Text color="red">{`  ${label}!`}</Text>;
+  if (state === "done") return <Text color="green">{`  ${label}✓`}</Text>;
+  if (state === "idle") return <Text color="gray">{`  ${label}·`}</Text>;
   return null;
 }
 

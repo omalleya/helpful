@@ -34,7 +34,7 @@
           },
           {
             "type": "command",
-            "command": "msg=$(jq -r '.message // \"\"' 2>/dev/null || echo ''); case \"$msg\" in *\"waiting for your input\"*) exit 0 ;; esac; \"$HOME/.helpful/tmux/set-agent-state.sh\" @claude waiting"
+            "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @claude waiting"
           }
         ]
       }
@@ -109,6 +109,15 @@
         "pattern": "rm\\b[^&|;\\n]*\\s~/",
         "action": "deny",
         "reason": "Removing files from the home directory root requires manual confirmation"
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @claude working",
+            "timeout": 3
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -139,6 +148,15 @@
             "command": "[ -n \"$SUPERSET_HOME_DIR\" ] && [ -x \"$SUPERSET_HOME_DIR/hooks/notify.sh\" ] && SUPERSET_AGENT_ID=claude \"$SUPERSET_HOME_DIR/hooks/notify.sh\" || true"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @claude working",
+            "timeout": 3
+          }
+        ]
       }
     ],
     "SessionEnd": [
@@ -161,6 +179,15 @@
           {
             "type": "command",
             "command": "[ -n \"$SUPERSET_HOME_DIR\" ] && [ -x \"$SUPERSET_HOME_DIR/hooks/notify.sh\" ] && SUPERSET_AGENT_ID=claude \"$SUPERSET_HOME_DIR/hooks/notify.sh\" || true"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @claude idle",
+            "timeout": 3
           }
         ]
       }
@@ -201,6 +228,61 @@
           {
             "type": "command",
             "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @claude working"
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @claude waiting",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "Elicitation": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @claude waiting",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "ElicitationResult": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @claude working",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @claude working",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @claude working",
+            "timeout": 3
           }
         ]
       }

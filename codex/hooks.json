@@ -74,6 +74,59 @@
             "command": "SUPERSET_AGENT_ID=codex \"/Users/aidan/.superset/hooks/notify.sh\""
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @codex idle",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @codex working",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @codex waiting",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @codex idle",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @codex idle",
+            "timeout": 3
+          }
+        ]
       }
     ]
   }
