@@ -2,7 +2,7 @@
 #
 # Interactive tmux session switcher, launched in an fzf popup by `prefix + s`.
 # Browse and switch sessions, watch a live pane preview, set a per-session
-# status emoji, and reorder the list. fzf runs the --* subcommands below via
+# status icon, and reorder the list. fzf runs the --* subcommands below via
 # its key bindings; each writes state and asks fzf to reload/refresh.
 #
 # Each row also shows its worktree's GitHub PR (branch glyph + number, colored
@@ -41,11 +41,49 @@ LINEAR_WS_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/tmux/linear-workspace"
 # tick holds off its refresh long enough for the toast to be read.
 TOAST_FILE="${TMPDIR:-/tmp}/tmux-session-switcher.toast"
 TOAST_TTL=3
+HELP_FILE="${TMPDIR:-/tmp}/tmux-session-switcher.help"
+SELECTION_FILE="${TMPDIR:-/tmp}/tmux-session-switcher.selection"
 
 # Absolute path to this script, so fzf key bindings can re-invoke its
 # --* subcommands. Defined before the dispatch below, which references it.
 SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
-AGENT_STATE="$(python3 -c 'import pathlib,sys; print(pathlib.Path(sys.argv[1]).resolve().with_name("agent-state.py"))' "$SELF")"
+if [ -z "${HELPFUL_SWITCHER_SOURCE_DIR:-}" ]; then
+  export HELPFUL_SWITCHER_SOURCE_DIR="$(python3 -c 'import pathlib,sys; print(pathlib.Path(sys.argv[1]).resolve().parent)' "$SELF")"
+fi
+AGENT_STATE="$HELPFUL_SWITCHER_SOURCE_DIR/agent-state.py"
+RENDERER="$(dirname "$AGENT_STATE")/session-switcher-render.py"
+STYLE_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/tmux/session-switcher-style"
+if [ "${1:-}" = --style ]; then
+  case "${2:-}" in
+    classic|modern)
+      mkdir -p "$(dirname "$STYLE_FILE")"
+      printf '%s\n' "$2" > "$STYLE_FILE"
+      printf 'Session switcher: %s. Reopen prefix + s.\n' "$2"
+      ;;
+    *) printf 'Usage: %s --style classic|modern\n' "$0" >&2; exit 2 ;;
+  esac
+  exit 0
+fi
+if [ -z "${HELPFUL_SWITCHER_STYLE:-}" ]; then
+  HELPFUL_SWITCHER_STYLE=classic
+  if [ -f "$STYLE_FILE" ]; then IFS= read -r HELPFUL_SWITCHER_STYLE < "$STYLE_FILE" || true; fi
+fi
+case "$HELPFUL_SWITCHER_STYLE" in modern) ;; *) HELPFUL_SWITCHER_STYLE=classic ;; esac
+export HELPFUL_SWITCHER_STYLE
+
+if [ "$HELPFUL_SWITCHER_STYLE" = modern ]; then
+  if [ -z "${1:-}" ]; then
+    export HELPFUL_SWITCHER_RUNTIME="$(mktemp -d "${TMPDIR:-/tmp}/tmux-switcher.XXXXXX")"
+    trap 'rm -f "$HELPFUL_SWITCHER_RUNTIME"/*; rmdir "$HELPFUL_SWITCHER_RUNTIME"' EXIT
+  fi
+  if [ -n "${HELPFUL_SWITCHER_RUNTIME:-}" ]; then
+    STATE_FILE="$HELPFUL_SWITCHER_RUNTIME/paneidx"
+    DIGIT_FILE="$HELPFUL_SWITCHER_RUNTIME/digits"
+    TOAST_FILE="$HELPFUL_SWITCHER_RUNTIME/toast"
+    HELP_FILE="$HELPFUL_SWITCHER_RUNTIME/help"
+    SELECTION_FILE="$HELPFUL_SWITCHER_RUNTIME/selection"
+  fi
+fi
 
 # ── Search mode (vim-style `/`) ─────────────────────────────────────────────
 # Hotkey mode is fzf's --disabled state: the single letters below are actions,
@@ -58,27 +96,33 @@ TYPING_KEYS='/,u,a,s,r,m,e,d,o,l,b,j,k,0,1,2,3,4,5,6,7,8,9'
 # the change-header() actions below, where a newline would break the bind spec.
 HOTKEY_HEADER='#s jump  j/k move  ↵ switch  [b]oard  stage [u][a][s][r][m][e] [d]erive  [o]github↗ [l]inear↗  C-j/C-k order  Tab pane  C-x clean  / search'
 SEARCH_HEADER='search: type to filter · empty ⌫ or Esc exits'
+HOTKEY_PROMPT='session ▸ '
+if [ "$HELPFUL_SWITCHER_STYLE" = modern ]; then
+  TYPING_KEYS="$TYPING_KEYS,?"
+  HOTKEY_HEADER=''
+  HOTKEY_PROMPT='▸ '
+fi
 ENTER_SEARCH="clear-query+enable-search+change-prompt(search ▸ )+change-header($SEARCH_HEADER)+unbind($TYPING_KEYS)"
-EXIT_SEARCH="clear-query+disable-search+change-prompt(session ▸ )+change-header($HOTKEY_HEADER)+rebind($TYPING_KEYS)+reload($SELF --list)"
+EXIT_SEARCH="clear-query+disable-search+change-prompt($HOTKEY_PROMPT)+change-header($HOTKEY_HEADER)+rebind($TYPING_KEYS)+reload($SELF --list)"
 
 # Sibling board view, launched by `b` (and by `prefix + b` directly).
 BOARD="$(cd "$(dirname "$0")" && pwd)/session-board.sh"
 
 # ── Stages ─────────────────────────────────────────────────────────────────
 # A session's stage is the single status axis shared by both views: the board's
-# columns, in order, and the list's emoji. It is derived from the worktree's PR
+# columns, in order, and the list's icons. It is derived from the worktree's PR
 # state, with a manual override in the session's `@state` user option.
 
 STAGES='unclassified in-progress self-review in-review merged experimental'
 
-emoji_for() {
+stage_label() {
   case "$1" in
-    in-progress)  printf '✏️' ;;
-    self-review)  printf '🔎' ;;
-    in-review)    printf '👀' ;;
-    merged)       printf '✅' ;;
-    experimental) printf '🧪' ;;
-    *)            printf '· ' ;;
+    in-progress)  printf '\033[34m  In progress\033[0m' ;;
+    self-review)  printf '\033[33m  Self-review\033[0m' ;;
+    in-review)    printf '\033[36m  In review\033[0m' ;;
+    merged)       printf '\033[38;2;173;149;233m  Merged\033[0m' ;;
+    experimental) printf '\033[35m  Experimental\033[0m' ;;
+    *)            printf '\033[93m \033[0m' ;;
   esac
 }
 
@@ -248,9 +292,13 @@ effective_order() {
 }
 
 # One fzf row per session: tab-separated name (field 1, the identity key)
-# and the emoji-prefixed display column (field 2), prefixed with a 1-based
+# and the icon-prefixed display column (field 2), prefixed with a 1-based
 # row number so digit keys can jump straight to it.
 list_sessions() {
+  if [ "$HELPFUL_SWITCHER_STYLE" = modern ]; then
+    emit_json | python3 "$RENDERER" list
+    return
+  fi
   local agent_states
   agent_states=$(python3 "$AGENT_STATE" --snapshot)
   ordered_rows '#{session_name}	#{?@state,#{@state},none}	#{session_windows}	#{?session_attached,*,-}	#{?@claude,#{@claude},-}	#{?@codex,#{@codex},-}	#{pane_current_path}' \
@@ -261,14 +309,15 @@ list_sessions() {
       [ "$claude" = - ] && claude=""
       [ "$codex" = - ] && codex=""
       [ "$state" = none ] && state=""
-      agents="$(agent_glyph C "$claude")$(agent_glyph X "$codex")"
+      agents="$(agent_glyph '  ' "$claude") $(agent_glyph '  ' "$codex")"
+      agents="${agents% }"; agents="${agents# }"
       # Resolved once: the stage and the Linear chip both want the branch.
       branch="$(session_branch "$path")"
       key="$(ticket_key "$name" "$path" "$branch")"
       lchip="$(linear_chip "$key")"
       chip="$(pr_chip "$name")"
       printf '%s\t%2d  %s  %s %sw%s%s%s%s\n' \
-        "$name" "$index" "$(emoji_for "$(resolve_stage "$name" "$state" "$branch")")" \
+        "$name" "$index" "$(stage_label "$(resolve_stage "$name" "$state" "$branch")")" \
         "$(fit_name "$(strip_ticket "$name" "$key")")" "$windows" \
         "${attached:+  (attached)}" "${agents:+  $agents}" "${lchip:+  $lchip}" "${chip:+  $chip}"
     done; }
@@ -281,6 +330,7 @@ list_sessions() {
 
 emit_json() {
   local first=1
+  local target="${1:-}"
   local agent_states
   agent_states=$(python3 "$AGENT_STATE" --snapshot)
   printf '['
@@ -288,6 +338,7 @@ emit_json() {
   # follows a `#{?cond,x,}`, which would silently shift every later field.
   ordered_rows '#{session_name}	#{?@state,#{@state},-}	#{session_windows}	#{?session_attached,1,0}	#{?@claude,#{@claude},-}	#{?@codex,#{@codex},-}	#{pane_current_path}' \
   | while IFS=$'\t' read -r name state windows attached claude codex path; do
+      [ -z "$target" ] || [ "$name" = "$target" ] || continue
       local branch cache prState="" prDraft="" prNumber="" prUrl="" prTitle=""
       read -r claude codex <<< "$(session_agent_states "$name")"
       [ "$state" = - ] && state=""
@@ -358,7 +409,7 @@ pr_chip() {
   IFS=$'\t' read -r state isDraft number _ < "$cache" || return 0
   { [ -z "$state" ] || [ "$state" = none ]; } && return 0
   case "$state" in
-    MERGED) color=35 ;;
+    MERGED) color='38;2;173;149;233' ;;
     CLOSED) color=31 ;;
     OPEN)   if [ "$isDraft" = true ]; then color=90; else color=32; fi ;;
     *)      color=37 ;;
@@ -515,9 +566,14 @@ warm_prs() {
 # Keep agent status live while fzf preserves the selected session with --track.
 tick() {
   ( "$SELF" --warm-prs >/dev/null 2>&1 & )
+  if [ "$HELPFUL_SWITCHER_STYLE" = modern ] && [ -f "$HELP_FILE" ]; then printf 'ignore\n'; return 0; fi
   if toast_active; then printf 'ignore\n'; return 0; fi
   rm -f "$PR_DIRTY"
-  printf 'refresh-preview+reload(%s --list)\n' "$SELF"
+  if [ "$HELPFUL_SWITCHER_STYLE" = modern ]; then
+    printf 'reload-sync(%s --list)\n' "$SELF"
+  else
+    printf 'refresh-preview+reload(%s --list)\n' "$SELF"
+  fi
 }
 
 # Query gh for the PR of the branch checked out in $2 (worktree path) and cache
@@ -690,6 +746,32 @@ clean_session() {
 # real line so the newest output stays visible.
 preview_session() {
   local name="$1" offset=0
+  if [ "$HELPFUL_SWITCHER_STYLE" = modern ] && [ -f "$HELP_FILE" ]; then
+    cat <<'HELP'
+ SESSION SHORTCUTS                         ? close
+
+ j / k        Move selection
+ 1–9          Jump by number (12 → row 12)
+ Enter        Switch session
+ /            Search; Esc leaves search
+ Tab          Next preview pane
+ Ctrl-d / u   Scroll preview
+ Ctrl-j / k   Reorder sessions
+
+ u / a        Unclassified / In progress
+ s / r        Self-review / In review
+ m / e        Merged / Experimental
+ d            Derive stage from PR
+ o / l        Open GitHub / Linear
+ b            Open board
+ Ctrl-x       Clean session (confirmation)
+ Esc          Close switcher
+
+ Restore the old style from your shell:
+ ~/.config/tmux/session-switcher.sh --style classic
+HELP
+    return
+  fi
   [ -f "$STATE_FILE" ] && offset=$(cat "$STATE_FILE" 2>/dev/null || echo 0)
 
   local panes=()
@@ -699,6 +781,15 @@ preview_session() {
 
   local idx=$(( offset % count ))
   local pane_id="${panes[$idx]}"
+
+  if [ "$HELPFUL_SWITCHER_STYLE" = modern ]; then
+    if [ -n "${HELPFUL_SWITCHER_RUNTIME:-}" ] && [ -f "$HELPFUL_SWITCHER_RUNTIME/sessions.json" ]; then
+      python3 "$RENDERER" cached-preview "$HELPFUL_SWITCHER_RUNTIME/sessions.json" "$name" "$pane_id" "$((idx + 1))" "$count"
+    else
+      emit_json "$name" | python3 "$RENDERER" preview "$pane_id" "$((idx + 1))" "$count"
+    fi
+    return
+  fi
 
   tmux display-message -p -t "$pane_id" \
     -F "  pane $((idx + 1))/$count  ▸ #{window_index}.#{pane_index} #{window_name} [#{pane_current_command}]"
@@ -764,9 +855,19 @@ case "${1:-}" in
   --stages)       emit_stages; exit 0 ;;
   --preview)      preview_session "$2"; exit 0 ;;
   --next-pane)    offset=0; [ -f "$STATE_FILE" ] && offset=$(cat "$STATE_FILE" 2>/dev/null || echo 0)
+                  rm -f "$HELP_FILE"
                   echo $((offset + 1)) > "$STATE_FILE"; exit 0 ;;
-  --reset-pane)   rm -f "$TOAST_FILE" 2>/dev/null || true
+  --reset-pane)   if [ "$HELPFUL_SWITCHER_STYLE" = modern ] && [ -n "${2:-}" ]; then
+                    previous=""; [ ! -f "$SELECTION_FILE" ] || previous=$(cat "$SELECTION_FILE")
+                    [ "$previous" != "$2" ] || exit 0
+                    printf '%s' "$2" > "$SELECTION_FILE"
+                  fi
+                  rm -f "$TOAST_FILE" 2>/dev/null || true
+                  rm -f "$HELP_FILE"
                   echo 0 > "$STATE_FILE"; exit 0 ;;
+  --restore-selection) python3 "$RENDERER" restore "$SELECTION_FILE" "$2"; exit 0 ;;
+  --toggle-help)  if [ -f "$HELP_FILE" ]; then rm -f "$HELP_FILE"; else : > "$HELP_FILE"; fi
+                  exit 0 ;;
   --digit)        jump_digit "$2"; exit 0 ;;
   --reset-digits) : > "$DIGIT_FILE"; exit 0 ;;
   --move-up)      reorder "$2" up; exit 0 ;;
@@ -787,7 +888,7 @@ esac
 
 echo 0 > "$STATE_FILE"
 : > "$DIGIT_FILE"
-rm -f "$PR_DIRTY" "$TOAST_FILE" 2>/dev/null || true
+rm -f "$PR_DIRTY" "$TOAST_FILE" "$HELP_FILE" "$SELECTION_FILE" 2>/dev/null || true
 
 # Start the cursor on the session we launched from, not row 1. The popup is
 # attached to that session, so display-message reports it.
@@ -804,7 +905,30 @@ for digit in 0 1 2 3 4 5 6 7 8 9; do
   digit_binds+=(--bind="$digit:transform:$SELF --digit $digit")
 done
 
-list_sessions | fzf \
+style_args=(--preview-window='right,60%,follow')
+if [ "$HELPFUL_SWITCHER_STYLE" = modern ]; then
+  export HELPFUL_SWITCHER_START_POS="$start_pos"
+  style_args=(
+    --read0 --print0 --gap=1 --gap-line=' ' --highlight-line --no-bold --no-hscroll
+    --pointer=' ' --marker=' ' --gutter=' ' --info=inline-right --padding=1,1
+    --preview-window='right,60%,border-left,follow,wrap,~10'
+    --preview-label=''
+    --footer='↵ switch  / search  Tab pane  b board  ? keys'
+    --bind="?:execute-silent($SELF --toggle-help)+refresh-preview"
+    --no-track
+    # Restore by session name after loading; --track blocks input during reload.
+    --bind="load:transform:$SELF --restore-selection {*f}"
+    --bind="start:reload-sync($SELF --list)+execute-silent($SELF --warm-prs >/dev/null 2>&1 &)"
+    --bind="resize:reload-sync($SELF --list)"
+  )
+fi
+
+initial_list() {
+  # Modern rows start inside fzf, where the actual popup width is available.
+  if [ "$HELPFUL_SWITCHER_STYLE" != modern ]; then list_sessions; fi
+}
+
+initial_list | fzf \
   "${digit_binds[@]}" \
   --sync \
   --bind="start:pos($start_pos)+execute-silent($SELF --warm-prs >/dev/null 2>&1 &)" \
@@ -813,7 +937,7 @@ list_sessions | fzf \
   --layout=reverse \
   --delimiter='\t' --with-nth=2 --no-sort \
   --track --id-nth=1 \
-  --prompt='session ▸ ' \
+  --prompt="$HOTKEY_PROMPT" \
   --header="$HOTKEY_HEADER" \
   --bind="/:$ENTER_SEARCH" \
   --bind="backward-eof:$EXIT_SEARCH" \
@@ -837,6 +961,7 @@ list_sessions | fzf \
   --bind="ctrl-k:execute-silent($SELF --move-up {1})+reload($SELF --list)" \
   --bind="ctrl-x:execute($SELF --clean {1})+reload($SELF --list)" \
   --bind="every(2):transform:$SELF --tick" \
-  --bind="focus:execute-silent($SELF --reset-pane)+refresh-preview" \
+  --bind="focus:execute-silent($SELF --reset-pane {1})+refresh-preview" \
   --bind="tab:execute-silent($SELF --next-pane)+refresh-preview" \
-  --bind="ctrl-d:preview-half-page-down,ctrl-u:preview-half-page-up"
+  --bind="ctrl-d:preview-half-page-down,ctrl-u:preview-half-page-up" \
+  "${style_args[@]}"

@@ -79,20 +79,53 @@ Two views over the same sessions, both tmux popups:
 - **`prefix + b`** — `tmux/session-board.sh`, a kanban board: one card per
   session, in stage columns you move them between.
 
+The optional modern list uses two-line rows, a 40% list / 60% preview split,
+colored stage/PR/Linear metadata, and worktree/branch/path details above the live
+preview. Colors follow your terminal palette, with merged items in GitLab Dark
+Grey's lavender (`#ad95e9`). All existing
+shortcuts remain; `?` shows the full key list. Choose a style, then reopen the
+popup (no tmux restart needed):
+
+```sh
+~/.config/tmux/session-switcher.sh --style modern
+~/.config/tmux/session-switcher.sh --style classic  # restore the original UI
+```
+
+The preference is saved in `~/.config/tmux/session-switcher-style`. Without a
+preference, the original style is used. `HELPFUL_SWITCHER_STYLE=classic` or
+`modern` overrides it for a single launch. Both styles share the same session
+order, stages, agent tracking, and board. Keep `session-switcher-render.py`
+beside the switcher source; the standard symlink install finds it automatically.
+Titles stay fixed while a popup is open; agent states and PR metadata continue
+updating. Each popup shares its session data between the list and preview.
+
+Icons require Nerd Fonts 3.5.1 or newer, including the Claude, OpenAI, and code-review
+glyphs. In Ghostty, use `JetBrainsMono Nerd Font Mono` for text. To give the selected
+icons more room, install the regular `JetBrainsMono Nerd Font` variant too and set:
+
+```ini
+font-family = JetBrainsMono Nerd Font Mono
+font-codepoint-map = U+EA79,U+EB2C,U+EBB1,U+EC15,U+EC37,U+EC81-U+EC82=JetBrainsMono Nerd Font
+```
+
+Font mappings apply to new Ghostty tabs/windows after reloading its config.
+
 ### Stages
 
-Every session sits in one stage, shown as the list's emoji and the board's
+Every session sits in one stage, shown as a colored icon/label and the board's
 column. It is **derived from the worktree's GitHub PR**, so the board mostly
 keeps itself in order:
 
-| Stage          |     | Derived when                   |
-| -------------- | --- | ------------------------------ |
-| `unclassified` | `·` | no branch, or the repo's trunk |
-| `in-progress`  | ✏️  | a feature branch with no PR    |
-| `self-review`  | 🔎  | a draft PR                     |
-| `in-review`    | 👀  | an open, non-draft PR          |
-| `merged`       | ✅  | a merged or closed PR          |
-| `experimental` | 🧪  | never derived — set it by hand |
+| Stage          | Codicon / color | Derived when                   |
+| -------------- | --------------- | ------------------------------ |
+| `unclassified` | coffee only / gold | no branch, or the repo's trunk |
+| `in-progress`  | play / blue | a feature branch with no PR    |
+| `self-review`  | code-review / amber | a draft PR                     |
+| `in-review`    | check-all / cyan | an open, non-draft PR          |
+| `merged`       | check-all / lavender | a merged or closed PR          |
+| `experimental` | beaker / pink | never derived — set it by hand |
+
+PR chips distinguish merged (lavender) from closed without merging (red).
 
 Moving a card (or pressing a stage key in the list) writes an override to the
 session's `@state` option, which wins from then on; `d` clears it and hands the
@@ -190,7 +223,7 @@ jumps columns under you, the cursor follows it.
 
 ### Agent indicators
 
-`C` identifies Claude and `X` identifies Codex: `!` needs input, `▶` is working,
+The Nerd Font Claude and OpenAI icons identify Claude and Codex: `!` needs input, `▶` is working,
 `✓` finished, and `·` is idle. Status is recorded per pane and summarized per
 session in that priority order, so a working agent cannot hide another agent's
 input request. The list refreshes every two seconds; the board uses the same data.

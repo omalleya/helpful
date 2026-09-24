@@ -30,6 +30,23 @@ const CARD_ROWS = 5;
 /** Seconds a status message stays on screen. */
 const STATUS_MS = 4000;
 
+const STAGE_LABELS: Record<string, string> = {
+  unclassified: "\uec15 ",
+  "in-progress": "\ueb2c  In progress",
+  "self-review": "\uec37  Self-review",
+  "in-review": "\uebb1  In review",
+  merged: "\uebb1  Merged",
+  experimental: "\uea79  Experimental",
+};
+const STAGE_COLORS: Record<string, string> = {
+  unclassified: "yellowBright",
+  "in-progress": "blue",
+  "self-review": "yellow",
+  "in-review": "cyan",
+  merged: "#ad95e9",
+  experimental: "magenta",
+};
+
 /** One session, exactly as `session-switcher.sh --json` emits it. */
 type Session = {
   name: string;
@@ -525,10 +542,10 @@ function Column({
     <Box flexDirection="column" width={width} marginRight={1}>
       <Text
         bold={focused}
-        color={focused ? "cyan" : "gray"}
+        color={STAGE_COLORS[stage]}
         wrap="truncate-end"
       >
-        {`${focused ? "▸ " : "  "}${stage} ${cards.length}`}
+        {`${focused ? "▸ " : "  "}${STAGE_LABELS[stage] ?? stage} ${cards.length}`}
       </Text>
       {cards.length === 0 && <Text dimColor>{"   —"}</Text>}
       {start > 0 && <Text dimColor>{`   ↑ ${start} more`}</Text>}
@@ -580,8 +597,8 @@ function Card({
         <PrChip pr={session.pr} />
         <Text dimColor>{`  ${session.windows}w`}</Text>
         {session.attached && <Text color="green">{" ●"}</Text>}
-        <AgentChip label="C" state={session.claude} />
-        <AgentChip label="X" state={session.codex} />
+        <AgentChip label={"\uec82  "} state={session.claude} />
+        <AgentChip label={"\uec81  "} state={session.codex} />
       </Text>
       <Text dimColor wrap="truncate-end">
         {summary}
@@ -595,7 +612,7 @@ function PrChip({ pr }: { pr: Session["pr"] }) {
   if (!pr.state) return null;
   const color =
     pr.state === "MERGED"
-      ? "magenta"
+      ? "#ad95e9"
       : pr.state === "CLOSED"
         ? "red"
         : pr.isDraft
