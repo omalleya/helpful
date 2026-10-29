@@ -14,3 +14,6 @@ quick-terminal-size = 420px,45%
 quick-terminal-autohide = false
 quick-terminal-space-behavior = move
 quick-terminal-screen = main
+
+# Enlarges Nerd Font icons (tmux session switcher, prompts) past their default height.
+adjust-icon-height = 20%
