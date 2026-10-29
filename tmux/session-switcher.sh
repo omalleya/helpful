@@ -26,7 +26,7 @@ STATE_FILE="${TMPDIR:-/tmp}/tmux-session-switcher.paneidx"
 DIGIT_FILE="${TMPDIR:-/tmp}/tmux-session-switcher.digits"
 # Persisted: desired session order, one name per line.
 ORDER_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/tmux/session-order"
-# Cached PR state, one file per session (state⇥isDraft⇥number⇥url⇥title, or the
+# Cached PR state, one file per session (state⇥isDraft⇥number⇥url⇥title⇥ci, or the
 # literal `none`). Warmed in the background by `--warm-prs`; the list only ever
 # reads it, so rendering never blocks on the network.
 PR_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/tmux-session-switcher/pr"
@@ -118,7 +118,7 @@ STAGES='unclassified in-progress self-review in-review merged experimental'
 stage_label() {
   case "$1" in
     in-progress)  printf '\033[34m  In progress\033[0m' ;;
-    self-review)  printf '\033[33m  Self-review\033[0m' ;;
+    self-review)  printf '\033[33m  Self-review\033[0m' ;;
     in-review)    printf '\033[36m  In review\033[0m' ;;
     merged)       printf '\033[38;2;173;149;233m  Merged\033[0m' ;;
     experimental) printf '\033[35m  Experimental\033[0m' ;;
@@ -214,10 +214,10 @@ resolve_stage() {
 # Agent status is independent of the worktree's manual/PR-derived stage.
 agent_glyph() {
   case "$2" in
-    working) printf '\033[36m%s▶\033[0m' "$1" ;;
-    waiting) printf '\033[31m%s!\033[0m' "$1" ;;
-    done)    printf '\033[32m%s✓\033[0m' "$1" ;;
-    idle)    printf '\033[90m%s·\033[0m' "$1" ;;
+    working) printf '\033[36m%s\356\251\267 \033[0m' "$1" ;;
+    waiting) printf '\033[31m%s\356\252\242 \033[0m' "$1" ;;
+    done)    printf '\033[32m%s\356\252\262 \033[0m' "$1" ;;
+    idle)    printf '\033[90m%s\356\256\212 \033[0m' "$1" ;;
   esac
 }
 
@@ -339,7 +339,7 @@ emit_json() {
   ordered_rows '#{session_name}	#{?@state,#{@state},-}	#{session_windows}	#{?session_attached,1,0}	#{?@claude,#{@claude},-}	#{?@codex,#{@codex},-}	#{pane_current_path}' \
   | while IFS=$'\t' read -r name state windows attached claude codex path; do
       [ -z "$target" ] || [ "$name" = "$target" ] || continue
-      local branch cache prState="" prDraft="" prNumber="" prUrl="" prTitle=""
+      local branch cache prState="" prDraft="" prNumber="" prUrl="" prTitle="" prCi=""
       read -r claude codex <<< "$(session_agent_states "$name")"
       [ "$state" = - ] && state=""
       [ "$claude" = - ] && claude=""
@@ -347,7 +347,7 @@ emit_json() {
       branch="$(session_branch "$path")"
       cache="$(pr_cache_file "$name")"
       if [ -f "$cache" ]; then
-        IFS=$'\t' read -r prState prDraft prNumber prUrl prTitle < "$cache" 2>/dev/null || true
+        IFS=$'\t' read -r prState prDraft prNumber prUrl prTitle prCi < "$cache" 2>/dev/null || true
       fi
       [ "$prState" = none ] && prState=""
       [ "$first" = 1 ] || printf ','
@@ -365,11 +365,11 @@ emit_json() {
         "$(json_escape "$claude")" "$(json_escape "$codex")" \
         "$(json_escape "$path")" "$(json_escape "$branch")" \
         "$ticket"
-      printf ',"pr":{"state":"%s","isDraft":%s,"number":"%s","url":"%s","title":"%s"}}' \
+      printf ',"pr":{"state":"%s","isDraft":%s,"number":"%s","url":"%s","title":"%s","ci":"%s"}}' \
         "$(json_escape "$prState")" \
         "$([ "$prDraft" = true ] && printf 'true' || printf 'false')" \
         "$(json_escape "$prNumber")" "$(json_escape "$prUrl")" \
-        "$(json_escape "$prTitle")"
+        "$(json_escape "$prTitle")" "$(json_escape "$prCi")"
     done
   printf ']\n'
 }
@@ -398,15 +398,16 @@ emit_stages() {
 # Each session's worktree branch may have a GitHub PR. Its state is cached per
 # session (never fetched during render) so the list draws instantly; a
 # background `--warm-prs` refetches stale entries. Colors: open=green,
-# draft=gray, merged=purple, closed=red.
+# draft=gray, merged=purple, closed=red. Open PRs also get a CI mark:
+# yellow running, red failed, green passed.
 
 # Colored branch-glyph + PR-number chip for $1 (session name), read from cache.
 # Prints nothing when there is no cache entry or the branch has no PR.
 pr_chip() {
-  local name="$1" cache state isDraft number color
+  local name="$1" cache state isDraft number ci="" color
   cache="$(pr_cache_file "$name")"
   [ -f "$cache" ] || return 0
-  IFS=$'\t' read -r state isDraft number _ < "$cache" || return 0
+  IFS=$'\t' read -r state isDraft number _ _ ci < "$cache" || return 0
   { [ -z "$state" ] || [ "$state" = none ]; } && return 0
   case "$state" in
     MERGED) color='38;2;173;149;233' ;;
@@ -414,7 +415,14 @@ pr_chip() {
     OPEN)   if [ "$isDraft" = true ]; then color=90; else color=32; fi ;;
     *)      color=37 ;;
   esac
-  printf '\033[%sm\357\220\230 %s\033[0m' "$color" "#$number"
+  printf '\033[%sm\356\251\244  %s\033[0m' "$color" "#$number"
+  [ "$state" = OPEN ] || return 0
+  case "$ci" in
+    pending) printf ' \033[33m\356\251\261 \033[0m' ;;
+    fail)    printf ' \033[31m\356\251\266 \033[0m' ;;
+    pass)    printf ' \033[32m\356\252\262 \033[0m' ;;
+  esac
+  return 0
 }
 
 # Open $1's PR in the browser, falling back to its branch page when it has no
@@ -441,8 +449,7 @@ open_pr() {
 
 # Issue key for $1 (session name) / $2 (worktree path): the first TEAM-123 token
 # in the branch's last path segment, else the whole branch, else the session
-# name. Empty when nothing matches. grep and tr rather than `[[ =~ ]]` and
-# `${x^^}`, which are unreliable and a syntax error respectively on bash 3.2.
+# name. Match in-process; tr handles uppercasing on macOS Bash 3.2.
 #
 # $3 is the branch, when the caller already resolved it; omitted, it is looked up
 # here.
@@ -450,12 +457,10 @@ ticket_key() {
   local name="$1" path="${2:-}" branch="${3:-}" src key=""
   [ -n "$branch" ] || branch="$(session_branch "$path")"
   for src in "${branch##*/}" "$branch" "$name"; do
-    [ -n "$src" ] || continue
-    key=$(printf '%s\n' "$src" | grep -oE '[A-Za-z]{2,}-[0-9]+') || key=""
-    # -o prints every match on the line (a branch can hold several, e.g.
-    # lc-26833-rfc-118-…); keep just the first token.
-    key=${key%%$'\n'*}
-    [ -n "$key" ] && break
+    if [[ "$src" =~ ([A-Za-z]{2,}-[0-9]+) ]]; then
+      key="${BASH_REMATCH[1]}"
+      break
+    fi
   done
   [ -n "$key" ] || return 0
   printf '%s' "$key" | tr 'a-z' 'A-Z'
@@ -582,13 +587,21 @@ tick() {
 #
 # The title comes along for the board's card summaries; tabs and carriage
 # returns are stripped from it because the cache line is tab-delimited.
+#
+# ci collapses statusCheckRollup to fail > pending > pass; a PR with no checks
+# counts as pass. It goes last so older 5-field readers still parse the line.
 fetch_pr() {
   local name="$1" path="$2" cache tmp line new old
   cache="$(pr_cache_file "$name")"
   new=none
   if line=$(cd "$path" 2>/dev/null && gh pr view \
-        --json state,isDraft,number,url,title \
-        --jq '[.state,(.isDraft|tostring),(.number|tostring),.url,.title]|@tsv' \
+        --json state,isDraft,number,url,title,statusCheckRollup \
+        --jq '((.statusCheckRollup // []) | map(if .__typename == "StatusContext" then .state
+                elif .status != "COMPLETED" then "PENDING" else .conclusion end)) as $c
+              | (if any($c[]; IN("FAILURE","ERROR","TIMED_OUT","CANCELLED","ACTION_REQUIRED","STARTUP_FAILURE")) then "fail"
+                 elif any($c[]; IN("PENDING","EXPECTED")) then "pending"
+                 else "pass" end) as $ci
+              | [.state,(.isDraft|tostring),(.number|tostring),.url,.title,$ci]|@tsv' \
         2>/dev/null | tr -d '\r' | head -1) && [ -n "$line" ]; then
     new="$line"
   fi
@@ -746,6 +759,7 @@ clean_session() {
 # real line so the newest output stays visible.
 preview_session() {
   local name="$1" offset=0
+  if [ "$HELPFUL_SWITCHER_STYLE" = modern ]; then reset_pane "$name"; fi
   if [ "$HELPFUL_SWITCHER_STYLE" = modern ] && [ -f "$HELP_FILE" ]; then
     cat <<'HELP'
  SESSION SHORTCUTS                         ? close
@@ -847,6 +861,17 @@ jump_digit() {
   printf 'pos(%d)\n' "$value"
 }
 
+reset_pane() {
+  if [ "$HELPFUL_SWITCHER_STYLE" = modern ] && [ -n "${1:-}" ]; then
+    local previous=""
+    [ ! -f "$SELECTION_FILE" ] || previous=$(<"$SELECTION_FILE")
+    [ "$previous" != "$1" ] || return 0
+    printf '%s' "$1" > "$SELECTION_FILE"
+  fi
+  rm -f "$TOAST_FILE" "$HELP_FILE" 2>/dev/null || true
+  echo 0 > "$STATE_FILE"
+}
+
 # ── Subcommand dispatch (called by the fzf key bindings) ────────────────────
 
 case "${1:-}" in
@@ -857,15 +882,16 @@ case "${1:-}" in
   --next-pane)    offset=0; [ -f "$STATE_FILE" ] && offset=$(cat "$STATE_FILE" 2>/dev/null || echo 0)
                   rm -f "$HELP_FILE"
                   echo $((offset + 1)) > "$STATE_FILE"; exit 0 ;;
-  --reset-pane)   if [ "$HELPFUL_SWITCHER_STYLE" = modern ] && [ -n "${2:-}" ]; then
-                    previous=""; [ ! -f "$SELECTION_FILE" ] || previous=$(cat "$SELECTION_FILE")
-                    [ "$previous" != "$2" ] || exit 0
-                    printf '%s' "$2" > "$SELECTION_FILE"
+  --reset-pane)   reset_pane "${2:-}"; exit 0 ;;
+  --restore-selection)
+                  actions=$(python3 "$RENDERER" restore "$SELECTION_FILE" "$2")
+                  if [ ! -f "$HELPFUL_SWITCHER_RUNTIME/initial-refresh" ]; then
+                    : > "$HELPFUL_SWITCHER_RUNTIME/initial-refresh"
+                    printf '%s+reload(%s --list)\n' "$actions" "$SELF"
+                  else
+                    printf '%s\n' "$actions"
                   fi
-                  rm -f "$TOAST_FILE" 2>/dev/null || true
-                  rm -f "$HELP_FILE"
-                  echo 0 > "$STATE_FILE"; exit 0 ;;
-  --restore-selection) python3 "$RENDERER" restore "$SELECTION_FILE" "$2"; exit 0 ;;
+                  exit 0 ;;
   --toggle-help)  if [ -f "$HELP_FILE" ]; then rm -f "$HELP_FILE"; else : > "$HELP_FILE"; fi
                   exit 0 ;;
   --digit)        jump_digit "$2"; exit 0 ;;
@@ -892,7 +918,9 @@ rm -f "$PR_DIRTY" "$TOAST_FILE" "$HELP_FILE" "$SELECTION_FILE" 2>/dev/null || tr
 
 # Start the cursor on the session we launched from, not row 1. The popup is
 # attached to that session, so display-message reports it.
-CURRENT=$(tmux display-message -p '#{session_name}')
+CURRENT_INFO=$(tmux display-message -p '#{session_name}	#{pid}')
+CURRENT=${CURRENT_INFO%%$'\t'*}
+export HELPFUL_SWITCHER_SNAPSHOT="${XDG_CACHE_HOME:-$HOME/.cache}/tmux-session-switcher/sessions-${CURRENT_INFO##*$'\t'}.json"
 start_pos=1
 if [ -n "$CURRENT" ]; then
   found=$(effective_order | grep -nxF -- "$CURRENT" | head -1 | cut -d: -f1 || true)
@@ -907,7 +935,7 @@ done
 
 style_args=(--preview-window='right,60%,follow')
 if [ "$HELPFUL_SWITCHER_STYLE" = modern ]; then
-  export HELPFUL_SWITCHER_START_POS="$start_pos"
+  export HELPFUL_SWITCHER_CURRENT="$CURRENT"
   style_args=(
     --read0 --print0 --gap=1 --gap-line=' ' --highlight-line --no-bold --no-hscroll
     --pointer=' ' --marker=' ' --gutter=' ' --info=inline-right --padding=1,1
@@ -918,14 +946,18 @@ if [ "$HELPFUL_SWITCHER_STYLE" = modern ]; then
     --no-track
     # Restore by session name after loading; --track blocks input during reload.
     --bind="load:transform:$SELF --restore-selection {*f}"
-    --bind="start:reload-sync($SELF --list)+execute-silent($SELF --warm-prs >/dev/null 2>&1 &)"
-    --bind="resize:reload-sync($SELF --list)"
+    --bind="start:execute-silent($SELF --warm-prs >/dev/null 2>&1 &)"
+    --bind="resize:reload($SELF --list)"
+    --bind="focus:ignore"
   )
 fi
 
 initial_list() {
-  # Modern rows start inside fzf, where the actual popup width is available.
-  if [ "$HELPFUL_SWITCHER_STYLE" != modern ]; then list_sessions; fi
+  if [ "$HELPFUL_SWITCHER_STYLE" = modern ]; then
+    python3 "$RENDERER" cached-list "$HELPFUL_SWITCHER_SNAPSHOT"
+  else
+    list_sessions
+  fi
 }
 
 initial_list | fzf \
@@ -946,7 +978,7 @@ initial_list | fzf \
   --preview-window='right,60%,follow' \
   --preview-label=' Tab: next pane · live ' \
   --bind="j:execute-silent($SELF --reset-digits)+down,k:execute-silent($SELF --reset-digits)+up" \
-  --bind="enter:execute-silent(tmux switch-client -t {1})+accept" \
+  --bind="enter:execute-silent(tmux switch-client -t ={1})+accept" \
   --bind="u:execute-silent(tmux set-option -t {1} @state unclassified)+reload($SELF --list)" \
   --bind="a:execute-silent(tmux set-option -t {1} @state in-progress)+reload($SELF --list)" \
   --bind="s:execute-silent(tmux set-option -t {1} @state self-review)+reload($SELF --list)" \

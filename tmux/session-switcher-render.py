@@ -13,13 +13,13 @@ import unicodedata
 RESET = '\033[0m'
 MUTED = '\033[2m'
 COLORS = {'working': '36', 'waiting': '31', 'done': '32', 'idle': '90'}
-MARKS = {'working': '▶', 'waiting': '!', 'done': '✓', 'idle': '·'}
+MARKS = {'working': '\uea77 ', 'waiting': '\ueaa2 ', 'done': '\ueab2 ', 'idle': '\ueb8a '}
 LABELS = {'working': 'Working', 'waiting': 'Needs input', 'done': 'Finished', 'idle': 'Idle'}
 AGENT_ICONS = {'claude': '\uec82', 'codex': '\uec81'}
 STAGE_LABELS = {
     'unclassified': '\uec15 ',
     'in-progress': '\ueb2c  In progress',
-    'self-review': '\uec37  Self-review',
+    'self-review': '\uea70  Self-review',
     'in-review': '\uebb1  In review',
     'merged': '\uebb1  Merged',
     'experimental': '\uea79  Experimental',
@@ -32,6 +32,7 @@ STAGE_COLORS = {
     'merged': '38;2;173;149;233',
     'experimental': '35',
 }
+CI_MARKS = {'pending': ('\uea71  CI running', '33'), 'fail': ('\uea76  CI failed', '31'), 'pass': ('\ueab2  CI passed', '32')}
 ANSI = re.compile(r'\x1b\[[0-9;?]*[a-zA-Z]')
 
 
@@ -98,7 +99,9 @@ def metadata(session):
     pr = session['pr']
     if pr.get('number'):
         code = '38;2;173;149;233' if pr['state'] == 'MERGED' else '31' if pr['state'] == 'CLOSED' else '90' if pr['isDraft'] else '32'
-        parts.append(color('PR #' + clean(pr['number']), code))
+        parts.append(color('\uea64  PR #' + clean(pr['number']), code))
+        if pr['state'] == 'OPEN' and pr.get('ci') in CI_MARKS:
+            parts.append(color(*CI_MARKS[pr['ci']]))
     if session.get('ticket'):
         parts.append(MUTED + clean(session['ticket']) + RESET)
     if session.get('attached'):
@@ -172,6 +175,16 @@ def render_preview(session, pane, index, count):
 
 
 def main():
+    if sys.argv[1] == 'cached-list':
+        try:
+            sessions = json.loads(Path(sys.argv[2]).read_text())
+            live = set(tmux('list-sessions', '-F', '#{session_name}').splitlines())
+            sessions = [session for session in sessions if session['name'] in live]
+            share_snapshot(sessions)
+            render_list(sessions)
+        except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError):
+            pass
+        return
     if sys.argv[1] == 'restore':
         selected = Path(sys.argv[2])
         if selected.exists():
@@ -179,12 +192,19 @@ def main():
             records = Path(sys.argv[3]).read_text().split('\0')
             for index, record in enumerate(records, 1):
                 if record.split('\t', 1)[0] == name:
-                    print(f'pos({index})+refresh-preview')
+                    if index == int(os.environ.get('FZF_POS', '0')):
+                        print('ignore')
+                    else:
+                        print(f'pos({index})')
                     return
         if not selected.exists():
-            print(f'pos({int(os.environ.get("HELPFUL_SWITCHER_START_POS", "1"))})+refresh-preview')
+            current = os.environ.get('HELPFUL_SWITCHER_CURRENT')
+            records = Path(sys.argv[3]).read_text().split('\0')
+            index = next((i for i, record in enumerate(records, 1)
+                          if record.split('\t', 1)[0] == current), 1)
+            print(f'pos({index})')
         else:
-            print('refresh-preview')
+            print('ignore')
         return
     if sys.argv[1] == 'cached-preview':
         sessions = json.loads(Path(sys.argv[2]).read_text())
@@ -194,6 +214,14 @@ def main():
         return
     sessions = json.load(sys.stdin)
     if sys.argv[1] == 'list':
+        snapshot = os.environ.get('HELPFUL_SWITCHER_SNAPSHOT')
+        if snapshot:
+            try:
+                path = Path(snapshot)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                write_json(path, sessions)
+            except OSError:
+                pass
         share_snapshot(sessions)
         render_list(sessions)
     elif sessions:

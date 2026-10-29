@@ -1,3 +1,6 @@
+__pycache__/
+*.py[cod]
+
 # Machine-specific transient state — regenerated per machine, never shared.
 session-order
 
