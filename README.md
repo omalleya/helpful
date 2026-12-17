@@ -49,6 +49,10 @@ Adapted from [pstack](https://github.com/cursor/plugins/tree/main/pstack) for pe
 - `aidan-mode` narrows large results before delegation. When a consequential technical choice can't be settled cheaply, `arena` compares two independent approaches. No automatic competing edits.
 - `correct` combines weekly correction analysis and on-demand single-task reflection. At the next eligible implementation handoff at least seven calendar days after a report, the top-level agent can start a background audit. No scheduled process. Reports stay under `~/.agents/audits/`; review proposals in Plannotator before applying them. Say “skip the weekly audit” to opt out for a run. `python3 ~/.agents/skills/correct/weekly.py` checks eligibility without reading transcripts.
 
+### Optional stable Pi launcher on macOS
+
+If several Node installations run Pi, Keychain may see different requesters. For a Node-based Pi install, link `~/.local/share/pi-runtime` to the trusted Node `bin` directory containing both `node` and the original `pi` CLI. Link `~/.local/bin/pi` to this repo's `scripts/pi` and put `~/.local/bin` first on PATH. Use a fresh shell and check `command -v pi` and `pi --version`. Repoint the runtime link before retiring that Node installation. This does not change the project Node version or Keychain permissions. The optional launcher is not installed by the shared installer.
+
 ## Setup
 
 1. Copy `init.lua` to your Neovim config directory:

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Pin only Pi's interpreter; child shells still resolve the project's Node.
+bin="$HOME/.local/share/pi-runtime"
+if [ ! -x "$bin/node" ] || [ ! -f "$bin/pi" ] || [ "$bin/pi" -ef "$0" ]; then
+  echo 'Point ~/.local/share/pi-runtime at the Node bin directory containing node and the original Pi CLI.' >&2
+  exit 1
+fi
+exec "$bin/node" "$bin/pi" "$@"

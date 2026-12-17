@@ -247,7 +247,7 @@ require("lazy").setup({
     dependencies = { "nvim-lua/plenary.nvim" },
     cmd = { "DiffviewOpen", "DiffviewClose", "DiffviewToggleFiles", "DiffviewFocusFiles", "DiffviewFileHistory" },
     keys = {
-      { "<leader>gd", "<cmd>DiffviewOpen<cr>", desc = "Diffview: working tree" },
+      { "<leader>gd", "<cmd>DiffviewOpen -- :(exclude,glob)**/.worktrees/**<cr>", desc = "Diffview: working tree" },
       { "<leader>gb", function()
         local TYPE = "✎ Enter branch/ref…"
         local function open(base)
