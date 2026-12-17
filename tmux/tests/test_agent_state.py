@@ -92,8 +92,8 @@ class TmuxIntegrationTests(unittest.TestCase):
         self.env.pop("TMUX", None)
         self.env.pop("TMUX_PANE", None)
         self.base = ["tmux", "-L", "agent-test-" + uuid.uuid4().hex]
-        self.a = self.tm("-f", "/dev/null", "new-session", "-d", "-s", "test", "-P", "-F", "#{pane_id}", "-c", "/tmp")
-        self.b = self.tm("split-window", "-d", "-t", "test", "-P", "-F", "#{pane_id}", "-c", "/tmp")
+        self.a = self.tm("-f", "/dev/null", "new-session", "-d", "-s", "test", "-P", "-F", "#{pane_id}", "-c", "/tmp", "/bin/sh")
+        self.b = self.tm("split-window", "-d", "-t", "test", "-P", "-F", "#{pane_id}", "-c", "/tmp", "/bin/sh")
         self.env["TMUX"] = self.tm("display-message", "-p", "#{socket_path},#{pid},0")
 
     def tearDown(self):

@@ -72,7 +72,7 @@ symlink, so running either installer is enough.
 
 ## tmux session switcher & board
 
-Two views over the same sessions, both tmux popups:
+Two popup views over the same sessions, plus an optional persistent sidebar:
 
 - **`prefix + s`** — `tmux/session-switcher.sh`, an fzf list with a vim-style
   `/` search, a live pane preview, and drag-free reordering.
@@ -82,9 +82,15 @@ Two views over the same sessions, both tmux popups:
 The optional modern list uses two-line rows, a 40% list / 60% preview split,
 colored stage/PR/Linear metadata, and worktree/branch/path details above the live
 preview. Colors follow your terminal palette, with merged items in GitLab Dark
-Grey's lavender (`#ad95e9`). All existing
-shortcuts remain; `?` shows the full key list. Choose a style, then reopen the
-popup (no tmux restart needed):
+Grey's lavender (`#ad95e9`). Untracked sessions appear first without a header,
+followed by collapsible Merged, In review, Self-review, In progress, and
+Experimental groups. Headers are unnumbered; their sessions are indented.
+`j`/`k` move through visible rows, `h`/`l` collapse/expand a group, and Enter
+toggles a header or switches to a session. Open Linear with `L` in the modern
+view (`l` in classic). Expanded groups are remembered between opens, with the
+current session's group revealed automatically. Search includes collapsed
+sessions. `?` shows the full key list. Choose a style, then reopen the popup
+(no tmux restart needed):
 
 ```sh
 ~/.config/tmux/session-switcher.sh --style modern
@@ -109,6 +115,24 @@ font-codepoint-map = U+EA79,U+EB2C,U+EBB1,U+EC15,U+EC37,U+EC81-U+EC82=JetBrainsM
 ```
 
 Font mappings apply to new Ghostty tabs/windows after reloading its config.
+
+### Sidebar
+
+- **`prefix + B`** (uppercase) toggles a left sidebar in the current window.
+- **`prefix + g`** opens or focuses that window's sidebar.
+- **Tab** returns to the work pane without closing the sidebar. Normal tmux pane
+  navigation also works (`Ctrl-h`/`Ctrl-l` with this repository's configuration).
+- **Esc** or **q** closes it while in hotkey mode; Esc first exits search when
+  searching. The toggle binding also closes it from another pane.
+- `j`/`k`, `h`/`l`, numeric jumps, and Enter retain the grouped list controls.
+  Selecting a session leaves the sidebar alive and focuses a work pane in the
+  destination session, not its sidebar.
+
+This mode always uses the modern grouped list and omits the preview. Sidebars
+belong to individual windows: switching windows or sessions does not move the
+sidebar with you. Use the binding to open one in the destination if desired.
+The popup bindings remain unchanged. Keep `session-sidebar.py` beside the other
+switcher source files; the standard symlink installation finds it automatically.
 
 ### Stages
 

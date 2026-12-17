@@ -200,7 +200,8 @@ def visible_state(record, agent, command):
 
 
 def snapshot():
-    rows = tmux("list-panes", "-a", "-F", "#{session_name}\t#{pane_current_command}\t#{@helpful_agent_claude}\t#{@helpful_agent_codex}")
+    rows = tmux("list-panes", "-a", "-f", "#{!=:#{@helpful_sidebar},1}", "-F",
+                "#{session_name}\t#{pane_current_command}\t#{@helpful_agent_claude}\t#{@helpful_agent_codex}")
     sessions = {}
     for row in rows.splitlines():
         name, command, *values = row.split("\t")

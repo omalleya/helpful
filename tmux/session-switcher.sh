@@ -18,6 +18,7 @@
 # and stage logic lives in exactly one place.
 #
 set -euo pipefail
+export HELPFUL_SWITCHER_MODE="${HELPFUL_SWITCHER_MODE:-popup}"
 
 # Transient: index of the pane currently shown in the preview.
 STATE_FILE="${TMPDIR:-/tmp}/tmux-session-switcher.paneidx"
@@ -52,7 +53,13 @@ if [ -z "${HELPFUL_SWITCHER_SOURCE_DIR:-}" ]; then
 fi
 AGENT_STATE="$HELPFUL_SWITCHER_SOURCE_DIR/agent-state.py"
 RENDERER="$(dirname "$AGENT_STATE")/session-switcher-render.py"
+SIDEBAR="$HELPFUL_SWITCHER_SOURCE_DIR/session-sidebar.py"
+case "${1:-}" in
+  --sidebar-toggle) exec python3 "$SIDEBAR" toggle "$2" "${3:-}" ;;
+  --sidebar-focus)  exec python3 "$SIDEBAR" focus "$2" "${3:-}" ;;
+esac
 STYLE_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/tmux/session-switcher-style"
+export HELPFUL_SWITCHER_GROUPS="${XDG_CONFIG_HOME:-$HOME/.config}/tmux/session-switcher-groups.json"
 if [ "${1:-}" = --style ]; then
   case "${2:-}" in
     classic|modern)
@@ -98,12 +105,17 @@ HOTKEY_HEADER='#s jump  j/k move  ↵ switch  [b]oard  stage [u][a][s][r][m][e] 
 SEARCH_HEADER='search: type to filter · empty ⌫ or Esc exits'
 HOTKEY_PROMPT='session ▸ '
 if [ "$HELPFUL_SWITCHER_STYLE" = modern ]; then
-  TYPING_KEYS="$TYPING_KEYS,?"
+  TYPING_KEYS="$TYPING_KEYS,?,h,L"
+  if [ "$HELPFUL_SWITCHER_MODE" = sidebar ]; then TYPING_KEYS="$TYPING_KEYS,q"; fi
   HOTKEY_HEADER=''
   HOTKEY_PROMPT='▸ '
 fi
 ENTER_SEARCH="clear-query+enable-search+change-prompt(search ▸ )+change-header($SEARCH_HEADER)+unbind($TYPING_KEYS)"
 EXIT_SEARCH="clear-query+disable-search+change-prompt($HOTKEY_PROMPT)+change-header($HOTKEY_HEADER)+rebind($TYPING_KEYS)+reload($SELF --list)"
+if [ "$HELPFUL_SWITCHER_STYLE" = modern ]; then
+  ENTER_SEARCH="execute-silent($SELF --search-on)+$ENTER_SEARCH+reload($SELF --render)"
+  EXIT_SEARCH="execute-silent($SELF --search-off)+$EXIT_SEARCH"
+fi
 
 # Sibling board view, launched by `b` (and by `prefix + b` directly).
 BOARD="$(cd "$(dirname "$0")" && pwd)/session-board.sh"
@@ -168,11 +180,11 @@ stage_for() {
   esac
 }
 
-# Branch checked out in the worktree at $1, empty when it isn't a repo,
-# `HEAD` when detached (matching `git rev-parse --abbrev-ref`). Pure file
-# reads — walk up to `.git`, follow a worktree's gitdir pointer, parse HEAD —
-# because this runs per session per render and a `git` exec per row dominated
-# the render time.
+session_path() {
+  tmux display-message -p -t "=$1:" -F '#{?@helpful_sidebar,#{@helpful_sidebar_path},#{pane_current_path}}' 2>/dev/null
+}
+
+# Resolve HEAD through ordinary repos or linked worktrees without a git process.
 session_branch() {
   local dir="${1:-}" gitdir="" line=""
   while [ -n "$dir" ] && [ "$dir" != / ]; do
@@ -301,7 +313,7 @@ list_sessions() {
   fi
   local agent_states
   agent_states=$(python3 "$AGENT_STATE" --snapshot)
-  ordered_rows '#{session_name}	#{?@state,#{@state},none}	#{session_windows}	#{?session_attached,*,-}	#{?@claude,#{@claude},-}	#{?@codex,#{@codex},-}	#{pane_current_path}' \
+  ordered_rows '#{session_name}	#{?@state,#{@state},none}	#{session_windows}	#{?session_attached,*,-}	#{?@claude,#{@claude},-}	#{?@codex,#{@codex},-}	#{?@helpful_sidebar,#{@helpful_sidebar_path},#{pane_current_path}}' \
   | { index=0; while IFS=$'\t' read -r name state windows attached claude codex path; do
       index=$((index + 1))
       [ "$attached" = - ] && attached=""
@@ -336,7 +348,7 @@ emit_json() {
   printf '['
   # Every conditional needs a non-empty false-branch: tmux swallows the tab that
   # follows a `#{?cond,x,}`, which would silently shift every later field.
-  ordered_rows '#{session_name}	#{?@state,#{@state},-}	#{session_windows}	#{?session_attached,1,0}	#{?@claude,#{@claude},-}	#{?@codex,#{@codex},-}	#{pane_current_path}' \
+  ordered_rows '#{session_name}	#{?@state,#{@state},-}	#{session_windows}	#{?session_attached,1,0}	#{?@claude,#{@claude},-}	#{?@codex,#{@codex},-}	#{?@helpful_sidebar,#{@helpful_sidebar_path},#{pane_current_path}}' \
   | while IFS=$'\t' read -r name state windows attached claude codex path; do
       [ -z "$target" ] || [ "$name" = "$target" ] || continue
       local branch cache prState="" prDraft="" prNumber="" prUrl="" prTitle="" prCi=""
@@ -437,7 +449,7 @@ open_pr() {
     open "$url" >/dev/null 2>&1 || xdg-open "$url" >/dev/null 2>&1 || true
     return 0
   fi
-  path=$(tmux display-message -p -t "$name" -F '#{pane_current_path}' 2>/dev/null) || return 0
+  path=$(session_path "$name") || return 0
   branch=$(git -C "$path" rev-parse --abbrev-ref HEAD 2>/dev/null) || return 0
   [ -n "$branch" ] || return 0
   ( cd "$path" 2>/dev/null && gh browse -b "$branch" >/dev/null 2>&1 ) &
@@ -493,7 +505,7 @@ linear_chip() {
 # toast when the branch has no key or no workspace is configured.
 open_linear() {
   local name="$1" path key ws
-  path=$(tmux display-message -p -t "$name" -F '#{pane_current_path}' 2>/dev/null) || path=""
+  path=$(session_path "$name") || path=""
   key=$(ticket_key "$name" "$path") || key=""
   [ -n "$key" ] || { toast no-ticket; return 0; }
   ws=$(linear_workspace) || ws=""
@@ -508,7 +520,7 @@ open_linear() {
 # unlike open_linear this prints a URL rather than fzf actions.
 linear_url() {
   local name="$1" path key ws
-  path=$(tmux display-message -p -t "$name" -F '#{pane_current_path}' 2>/dev/null) || path=""
+  path=$(session_path "$name") || path=""
   key=$(ticket_key "$name" "$path") || key=""
   [ -n "$key" ] || return 0
   ws=$(linear_workspace) || ws=""
@@ -559,7 +571,7 @@ warm_prs() {
     if [ -f "$cache" ] && [ "$((now - $(mtime "$cache")))" -lt "$PR_TTL" ]; then
       continue
     fi
-    path=$(tmux display-message -p -t "$name" -F '#{pane_current_path}' 2>/dev/null) || continue
+    path=$(session_path "$name") || continue
     git -C "$path" rev-parse --abbrev-ref HEAD >/dev/null 2>&1 || continue
     fetch_pr "$name" "$path" &
   done < <(tmux list-sessions -F '#{session_name}' 2>/dev/null)
@@ -570,6 +582,9 @@ warm_prs() {
 
 # Keep agent status live while fzf preserves the selected session with --track.
 tick() {
+  if [ "$HELPFUL_SWITCHER_MODE" = sidebar ]; then
+    python3 "$SIDEBAR" sync "$TMUX_PANE" >/dev/null 2>&1 || true
+  fi
   ( "$SELF" --warm-prs >/dev/null 2>&1 & )
   if [ "$HELPFUL_SWITCHER_STYLE" = modern ] && [ -f "$HELP_FILE" ]; then printf 'ignore\n'; return 0; fi
   if toast_active; then printf 'ignore\n'; return 0; fi
@@ -651,6 +666,10 @@ mtime() { stat -f %m "$1" 2>/dev/null || stat -c %Y "$1" 2>/dev/null || echo 0; 
 # Swap $target one slot up/down in the saved order and persist the result.
 reorder() {
   local target="$1" dir="$2"
+  if [ "$HELPFUL_SWITCHER_STYLE" = modern ]; then
+    python3 "$RENDERER" reorder "$HELPFUL_SWITCHER_RUNTIME/sessions.json" "$target" "$dir" "$ORDER_FILE"
+    return
+  fi
   local names=()
   while read -r name; do names+=("$name"); done < <(effective_order)
 
@@ -705,7 +724,7 @@ clean_session() {
     case " ${roots[*]-} " in *" $top "*) continue ;; esac
     branch=$(git -C "$top" rev-parse --abbrev-ref HEAD 2>/dev/null || true)
     roots+=("$top"); branches+=("$branch"); mains+=("$main")
-  done < <(tmux list-panes -s -t "=$name" -F '#{pane_current_path}' | sort -u)
+  done < <(tmux list-panes -s -t "=$name" -f '#{!=:#{@helpful_sidebar},1}' -F '#{pane_current_path}' | sort -u)
 
   printf 'Clean work session "%s"?\n' "$name"
   printf '  kill tmux session : %s\n' "$name"
@@ -766,17 +785,18 @@ preview_session() {
 
  j / k        Move selection
  1–9          Jump by number (12 → row 12)
- Enter        Switch session
+ h / l        Collapse / expand group
+ Enter        Toggle group / switch session
  /            Search; Esc leaves search
  Tab          Next preview pane
  Ctrl-d / u   Scroll preview
- Ctrl-j / k   Reorder sessions
+ Ctrl-j / k   Reorder within group
 
  u / a        Unclassified / In progress
  s / r        Self-review / In review
  m / e        Merged / Experimental
  d            Derive stage from PR
- o / l        Open GitHub / Linear
+ o / L        Open GitHub / Linear
  b            Open board
  Ctrl-x       Clean session (confirmation)
  Esc          Close switcher
@@ -786,6 +806,9 @@ preview_session() {
 HELP
     return
   fi
+  case "$name" in
+    :stage:*) python3 "$RENDERER" group-preview "$HELPFUL_SWITCHER_RUNTIME/sessions.json" "$name"; return ;;
+  esac
   [ -f "$STATE_FILE" ] && offset=$(cat "$STATE_FILE" 2>/dev/null || echo 0)
 
   local panes=()
@@ -813,7 +836,7 @@ HELP
 
 # Pane ids for a session, active pane first, then window/pane order.
 session_panes() {
-  tmux list-panes -s -t "$1" \
+  tmux list-panes -s -t "$1" -f '#{!=:#{@helpful_sidebar},1}' \
     -F '#{?pane_active,0,1}	#{window_index}	#{pane_index}	#{pane_id}' \
   | sort -n -k1,1 -k2,2 -k3,3 | cut -f4
 }
@@ -848,7 +871,11 @@ jump_digit() {
   fi
 
   local total value
-  total=$(effective_order | wc -l | tr -d ' ' || true)
+  if [ "$HELPFUL_SWITCHER_STYLE" = modern ]; then
+    total=$(python3 "$RENDERER" row-count "$HELPFUL_SWITCHER_RUNTIME/rows")
+  else
+    total=$(effective_order | wc -l | tr -d ' ' || true)
+  fi
   value=$((10#${buffer}${digit}))
   [ "$value" -gt "$total" ] && value=$((10#$digit))
 
@@ -858,7 +885,11 @@ jump_digit() {
   fi
 
   printf '%s %s\n' "$value" "$now" > "$DIGIT_FILE"
-  printf 'pos(%d)\n' "$value"
+  if [ "$HELPFUL_SWITCHER_STYLE" = modern ]; then
+    python3 "$RENDERER" jump "$HELPFUL_SWITCHER_RUNTIME/rows" "$value"
+  else
+    printf 'pos(%d)\n' "$value"
+  fi
 }
 
 reset_pane() {
@@ -872,9 +903,41 @@ reset_pane() {
   echo 0 > "$STATE_FILE"
 }
 
+group_action() {
+  if [ ! -f "$HELPFUL_SWITCHER_RUNTIME/sessions.json" ]; then
+    printf 'ignore\n'
+    return
+  fi
+  python3 "$RENDERER" group-action "$HELPFUL_SWITCHER_RUNTIME/sessions.json" "$1" "$2"
+  printf 'reload-sync(%s --render)\n' "$SELF"
+}
+
 # ── Subcommand dispatch (called by the fzf key bindings) ────────────────────
 
 case "${1:-}" in
+  --stage|--move-up|--move-down|--clean|--open-pr|--open-linear|--linear-url)
+    case "${2:-}" in :stage:*) printf 'ignore\n'; exit 0 ;; esac ;;
+esac
+
+case "${1:-}" in
+  --render)       if [ -f "$HELPFUL_SWITCHER_RUNTIME/sessions.json" ]; then
+                    python3 "$RENDERER" render "$HELPFUL_SWITCHER_RUNTIME/sessions.json"
+                  fi
+                  exit 0 ;;
+  --search-on)    : > "$HELPFUL_SWITCHER_RUNTIME/search"; exit 0 ;;
+  --search-off)   rm -f "$HELPFUL_SWITCHER_RUNTIME/search"; exit 0 ;;
+  --group)        group_action "$2" "$3"; exit 0 ;;
+  --enter)        case "$2" in
+                    :stage:*) group_action "$2" toggle ;;
+                    *) if [ "$HELPFUL_SWITCHER_MODE" = sidebar ]; then
+                         python3 "$SIDEBAR" switch "$2" "$TMUX_PANE" || true
+                         printf 'ignore\n'
+                       elif tmux switch-client -t "=$2"; then printf 'accept\n'; else printf 'ignore\n'; fi ;;
+                  esac
+                  exit 0 ;;
+  --stage)        if [ "$3" = derive ]; then tmux set-option -t "=$2:" -u @state
+                  else tmux set-option -t "=$2:" @state "$3"; fi
+                  exit 0 ;;
   --list)         list_sessions; exit 0 ;;
   --json)         emit_json; exit 0 ;;
   --stages)       emit_stages; exit 0 ;;
@@ -883,6 +946,9 @@ case "${1:-}" in
                   rm -f "$HELP_FILE"
                   echo $((offset + 1)) > "$STATE_FILE"; exit 0 ;;
   --reset-pane)   reset_pane "${2:-}"; exit 0 ;;
+  --sidebar-focus-row)
+                  if [ -f "$HELPFUL_SWITCHER_RUNTIME/initial-refresh" ]; then reset_pane "$2"; fi
+                  exit 0 ;;
   --restore-selection)
                   actions=$(python3 "$RENDERER" restore "$SELECTION_FILE" "$2")
                   if [ ! -f "$HELPFUL_SWITCHER_RUNTIME/initial-refresh" ]; then
@@ -921,34 +987,57 @@ rm -f "$PR_DIRTY" "$TOAST_FILE" "$HELP_FILE" "$SELECTION_FILE" 2>/dev/null || tr
 CURRENT_INFO=$(tmux display-message -p '#{session_name}	#{pid}')
 CURRENT=${CURRENT_INFO%%$'\t'*}
 export HELPFUL_SWITCHER_SNAPSHOT="${XDG_CACHE_HOME:-$HOME/.cache}/tmux-session-switcher/sessions-${CURRENT_INFO##*$'\t'}.json"
-start_pos=1
-if [ -n "$CURRENT" ]; then
-  found=$(effective_order | grep -nxF -- "$CURRENT" | head -1 | cut -d: -f1 || true)
-  [ -n "$found" ] && start_pos=$found
-fi
-
 # Each digit key feeds jump_digit, which returns the pos() action to run.
 digit_binds=()
 for digit in 0 1 2 3 4 5 6 7 8 9; do
   digit_binds+=(--bind="$digit:transform:$SELF --digit $digit")
 done
 
-style_args=(--preview-window='right,60%,follow')
 if [ "$HELPFUL_SWITCHER_STYLE" = modern ]; then
   export HELPFUL_SWITCHER_CURRENT="$CURRENT"
   style_args=(
     --read0 --print0 --gap=1 --gap-line=' ' --highlight-line --no-bold --no-hscroll
     --pointer=' ' --marker=' ' --gutter=' ' --info=inline-right --padding=1,1
     --preview-window='right,60%,border-left,follow,wrap,~10'
-    --preview-label=''
-    --footer='↵ switch  / search  Tab pane  b board  ? keys'
+    --preview-label='' --no-track
+    --footer='h/l fold  ↵ toggle/switch  / search  ? keys'
+    --bind="h:transform:$SELF --group {1} collapse"
+    --bind="l:transform:$SELF --group {1} expand"
+    --bind="enter:transform:$SELF --enter {1}"
+    --bind="L:transform:$SELF --open-linear {1}"
     --bind="?:execute-silent($SELF --toggle-help)+refresh-preview"
-    --no-track
     # Restore by session name after loading; --track blocks input during reload.
     --bind="load:transform:$SELF --restore-selection {*f}"
     --bind="start:execute-silent($SELF --warm-prs >/dev/null 2>&1 &)"
     --bind="resize:reload($SELF --list)"
     --bind="focus:ignore"
+  )
+else
+  start_pos=1
+  if [ -n "$CURRENT" ]; then
+    found=$(effective_order | grep -nxF -- "$CURRENT" | head -1 | cut -d: -f1 || true)
+    [ -n "$found" ] && start_pos=$found
+  fi
+  style_args=(
+    --track
+    --preview-window='right,60%,follow'
+    --preview-label=' Tab: next pane · live '
+    --bind="start:pos($start_pos)+execute-silent($SELF --warm-prs >/dev/null 2>&1 &)"
+    --bind="enter:execute-silent(tmux switch-client -t ={1})+accept"
+    --bind="l:transform:$SELF --open-linear {1}"
+    --bind="focus:execute-silent($SELF --reset-pane {1})+refresh-preview"
+  )
+fi
+
+if [ "$HELPFUL_SWITCHER_MODE" = sidebar ]; then
+  style_args+=(
+    --preview-window=hidden --padding=0,1
+    --bind="focus:execute-silent($SELF --sidebar-focus-row {1})"
+    --footer='Tab work · Esc/q close'
+    --bind="tab:execute-silent(python3 $SIDEBAR leave $TMUX_PANE)"
+    --bind="q:abort"
+    --bind="b:ignore"
+    --bind="?:execute-silent(tmux display-message 'Sidebar: j/k move · h/l fold · Enter switch · / search · L Linear · Tab work · Esc/q close')"
   )
 fi
 
@@ -963,37 +1052,31 @@ initial_list() {
 initial_list | fzf \
   "${digit_binds[@]}" \
   --sync \
-  --bind="start:pos($start_pos)+execute-silent($SELF --warm-prs >/dev/null 2>&1 &)" \
   --ansi \
   --disabled \
   --layout=reverse \
   --delimiter='\t' --with-nth=2 --no-sort \
-  --track --id-nth=1 \
+  --id-nth=1 \
   --prompt="$HOTKEY_PROMPT" \
   --header="$HOTKEY_HEADER" \
   --bind="/:$ENTER_SEARCH" \
   --bind="backward-eof:$EXIT_SEARCH" \
   --bind="esc:transform:$SELF --esc" \
   --preview="$SELF --preview {1}" \
-  --preview-window='right,60%,follow' \
-  --preview-label=' Tab: next pane · live ' \
   --bind="j:execute-silent($SELF --reset-digits)+down,k:execute-silent($SELF --reset-digits)+up" \
-  --bind="enter:execute-silent(tmux switch-client -t ={1})+accept" \
-  --bind="u:execute-silent(tmux set-option -t {1} @state unclassified)+reload($SELF --list)" \
-  --bind="a:execute-silent(tmux set-option -t {1} @state in-progress)+reload($SELF --list)" \
-  --bind="s:execute-silent(tmux set-option -t {1} @state self-review)+reload($SELF --list)" \
-  --bind="r:execute-silent(tmux set-option -t {1} @state in-review)+reload($SELF --list)" \
-  --bind="m:execute-silent(tmux set-option -t {1} @state merged)+reload($SELF --list)" \
-  --bind="e:execute-silent(tmux set-option -t {1} @state experimental)+reload($SELF --list)" \
-  --bind="d:execute-silent(tmux set-option -t {1} -u @state)+reload($SELF --list)" \
+  --bind="u:execute-silent($SELF --stage {1} unclassified)+reload($SELF --list)" \
+  --bind="a:execute-silent($SELF --stage {1} in-progress)+reload($SELF --list)" \
+  --bind="s:execute-silent($SELF --stage {1} self-review)+reload($SELF --list)" \
+  --bind="r:execute-silent($SELF --stage {1} in-review)+reload($SELF --list)" \
+  --bind="m:execute-silent($SELF --stage {1} merged)+reload($SELF --list)" \
+  --bind="e:execute-silent($SELF --stage {1} experimental)+reload($SELF --list)" \
+  --bind="d:execute-silent($SELF --stage {1} derive)+reload($SELF --list)" \
   --bind="b:become($BOARD)" \
   --bind="o:execute-silent($SELF --open-pr {1})" \
-  --bind="l:transform:$SELF --open-linear {1}" \
   --bind="ctrl-j:execute-silent($SELF --move-down {1})+reload($SELF --list)" \
   --bind="ctrl-k:execute-silent($SELF --move-up {1})+reload($SELF --list)" \
   --bind="ctrl-x:execute($SELF --clean {1})+reload($SELF --list)" \
   --bind="every(2):transform:$SELF --tick" \
-  --bind="focus:execute-silent($SELF --reset-pane {1})+refresh-preview" \
   --bind="tab:execute-silent($SELF --next-pane)+refresh-preview" \
   --bind="ctrl-d:preview-half-page-down,ctrl-u:preview-half-page-up" \
   "${style_args[@]}"

@@ -3,6 +3,7 @@ __pycache__/
 
 # Machine-specific transient state — regenerated per machine, never shared.
 session-order
+session-switcher-groups.json
 
 # Machine-specific Linear workspace slug — never committed.
 linear-workspace

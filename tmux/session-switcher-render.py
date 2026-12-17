@@ -34,6 +34,11 @@ STAGE_COLORS = {
 }
 CI_MARKS = {'pending': ('\uea71  CI running', '33'), 'fail': ('\uea76  CI failed', '31'), 'pass': ('\ueab2  CI passed', '32')}
 ANSI = re.compile(r'\x1b\[[0-9;?]*[a-zA-Z]')
+GROUP_PREFIX = ':stage:'
+LIST_STAGE_ORDER = ('unclassified', 'merged', 'in-review', 'self-review', 'in-progress', 'experimental')
+RUNTIME = Path(os.environ['HELPFUL_SWITCHER_RUNTIME']) if os.environ.get('HELPFUL_SWITCHER_RUNTIME') else None
+GROUPS_FILE = Path(os.environ.get('HELPFUL_SWITCHER_GROUPS',
+                   str(Path.home() / '.config/tmux/session-switcher-groups.json')))
 
 
 def clean(value):
@@ -49,10 +54,13 @@ def fit(value, limit):
     if width(value) <= limit:
         return value
     result = ''
+    used = 0
     for char in value:
-        if width(result + char) > max(0, limit - 1):
+        size = width(char)
+        if used + size > max(0, limit - 1):
             break
         result += char
+        used += size
     return result + '…'
 
 
@@ -81,20 +89,18 @@ def write_json(path, value):
 
 
 def share_snapshot(sessions):
-    runtime = os.environ.get('HELPFUL_SWITCHER_RUNTIME')
-    if not runtime:
+    if RUNTIME is None:
         return
-    folder = Path(runtime)
-    titles_file = folder / 'titles.json'
+    titles_file = RUNTIME / 'titles.json'
     titles = json.loads(titles_file.read_text()) if titles_file.exists() else {}
     for session in sessions:
         session['title'] = titles.setdefault(session['name'], title(session))
     write_json(titles_file, titles)
-    write_json(folder / 'sessions.json', sessions)
+    write_json(RUNTIME / 'sessions.json', sessions)
 
 
 def metadata(session):
-    stage = session['stage'] if session['stage'] in STAGE_LABELS else 'unclassified'
+    stage = group_stage(session)
     parts = [color(STAGE_LABELS[stage], STAGE_COLORS[stage])]
     pr = session['pr']
     if pr.get('number'):
@@ -109,6 +115,60 @@ def metadata(session):
     return f'{MUTED} · {RESET}'.join(parts)
 
 
+def group_stage(session):
+    return session['stage'] if session['stage'] in STAGE_LABELS else 'unclassified'
+
+
+def expanded_groups(sessions):
+    local = RUNTIME / 'groups.json' if RUNTIME else None
+    source = local if local and local.exists() else GROUPS_FILE
+    try:
+        expanded = set(json.loads(source.read_text())) & STAGE_LABELS.keys()
+    except (OSError, ValueError, TypeError):
+        expanded = set(STAGE_LABELS)
+    if local and not local.exists() and sessions:
+        current = os.environ.get('HELPFUL_SWITCHER_CURRENT')
+        expanded.update(group_stage(s) for s in sessions if s['name'] == current)
+        write_json(local, sorted(expanded))
+    return expanded
+
+
+def selection_stage(sessions, identity):
+    if identity.startswith(GROUP_PREFIX):
+        return identity.removeprefix(GROUP_PREFIX)
+    return next((group_stage(s) for s in sessions if s['name'] == identity), None)
+
+
+def change_group(sessions, identity, action):
+    stage = selection_stage(sessions, identity)
+    if stage not in STAGE_LABELS or stage == 'unclassified':
+        return
+    expanded = expanded_groups(sessions)
+    opening = action == 'expand' or (action == 'toggle' and stage not in expanded)
+    if opening:
+        expanded.add(stage)
+    else:
+        expanded.discard(stage)
+    write_json(RUNTIME / 'groups.json', sorted(expanded))
+    GROUPS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    write_json(GROUPS_FILE, sorted(expanded))
+    (RUNTIME / 'selection').write_text(identity if opening else GROUP_PREFIX + stage)
+
+
+def reorder_group(sessions, name, direction, path):
+    target = next((s for s in sessions if s['name'] == name), None)
+    if target is None:
+        return
+    positions = [i for i, s in enumerate(sessions) if group_stage(s) == group_stage(target)]
+    index = next(i for i, position in enumerate(positions) if sessions[position]['name'] == name)
+    neighbor = index + (-1 if direction == 'up' else 1)
+    if 0 <= neighbor < len(positions):
+        a, b = positions[index], positions[neighbor]
+        sessions[a], sessions[b] = sessions[b], sessions[a]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(''.join(s['name'] + '\n' for s in sessions))
+
+
 def render_list(sessions):
     columns = int(os.environ.get('FZF_COLUMNS', '0'))
     if columns <= 0:
@@ -117,14 +177,36 @@ def render_list(sessions):
                 columns = os.get_terminal_size(terminal.fileno()).columns - 2
         except OSError:
             columns = shutil.get_terminal_size().columns - 2
-    available = max(20, int(columns * .40) - 7)
-    for index, session in enumerate(sessions, 1):
-        status = agents(session)
-        heading = fit(title(session), max(8, available - width(status) - 2))
-        gap = ' ' * max(2, available - width(heading) - width(status))
-        display = f'{MUTED}{index:2d}{RESET}  {heading}{gap}{status}\n    {metadata(session)}'
-        # The unmodified session name remains fzf's identity and action target.
-        sys.stdout.write(session['name'] + '\t' + display + '\0')
+    list_columns = columns if os.environ.get('HELPFUL_SWITCHER_MODE') == 'sidebar' else int(columns * .40)
+    available = max(20, list_columns - 7)
+    expanded = expanded_groups(sessions)
+    searching = RUNTIME and (RUNTIME / 'search').exists()
+    records = []
+    session_number = 0
+    for stage in LIST_STAGE_ORDER:
+        members = [s for s in sessions if group_stage(s) == stage]
+        if not members:
+            continue
+        grouped = stage != 'unclassified'
+        if grouped:
+            opened = stage in expanded or searching
+            label = stage.replace('-', ' ').title()
+            heading = f'{"▾" if opened else "▸"} {label} ({len(members)})'
+            records.append(GROUP_PREFIX + stage + '\t' + color(heading, STAGE_COLORS[stage]))
+            if not opened:
+                continue
+        indent = '    ' if grouped else ''
+        for session in members:
+            session_number += 1
+            status = agents(session)
+            heading = fit(title(session), max(8, available - width(status) - len(indent) - 2))
+            gap = ' ' * max(2, available - width(heading) - width(status) - len(indent))
+            display = f'{indent}{MUTED}{session_number:2d}{RESET}  {heading}{gap}{status}\n{indent}    {metadata(session)}'
+            records.append(session['name'] + '\t' + display)
+    output = ''.join(record + '\0' for record in records)
+    if RUNTIME:
+        (RUNTIME / 'rows').write_text(output)
+    sys.stdout.write(output)
 
 
 def tmux(*args):
@@ -174,7 +256,50 @@ def render_preview(session, pane, index, count):
     print('\n'.join(content))
 
 
+def restore_selection(selected, rows):
+    positions = {record.split('\t', 1)[0]: index
+                 for index, record in enumerate(rows.read_text().split('\0'), 1) if record}
+    remembered = selected.exists()
+    name = selected.read_text() if remembered else os.environ.get('HELPFUL_SWITCHER_CURRENT')
+    index = positions.get(name)
+    if index is None and remembered:
+        sessions = json.loads((selected.parent / 'sessions.json').read_text())
+        header = GROUP_PREFIX + str(selection_stage(sessions, name))
+        index = positions.get(header)
+        if index:
+            selected.write_text(header)
+    if index is None:
+        return 'ignore' if remembered else 'pos(1)'
+    return 'ignore' if remembered and index == int(os.environ.get('FZF_POS', '0')) else f'pos({index})'
+
+
 def main():
+    if sys.argv[1] in ('row-count', 'jump'):
+        records = Path(sys.argv[2]).read_text().split('\0')
+        positions = [i for i, record in enumerate(records, 1)
+                     if record and not record.startswith(GROUP_PREFIX)]
+        if sys.argv[1] == 'row-count':
+            print(len(positions))
+        else:
+            number = int(sys.argv[3])
+            print(f'pos({positions[number - 1]})' if 1 <= number <= len(positions) else 'ignore')
+        return
+    if sys.argv[1] in ('render', 'group-action', 'group-preview', 'reorder'):
+        sessions = json.loads(Path(sys.argv[2]).read_text())
+        if sys.argv[1] == 'render':
+            render_list(sessions)
+        elif sys.argv[1] == 'group-action':
+            change_group(sessions, sys.argv[3], sys.argv[4])
+        elif sys.argv[1] == 'reorder':
+            reorder_group(sessions, sys.argv[3], sys.argv[4], Path(sys.argv[5]))
+        else:
+            stage = sys.argv[3].removeprefix(GROUP_PREFIX)
+            members = [s for s in sessions if group_stage(s) == stage]
+            print(f' {stage.replace("-", " ").title()} · {len(members)} sessions\n')
+            print(' h collapse · l expand · Enter toggle\n')
+            for session in members:
+                print(' ' + title(session))
+        return
     if sys.argv[1] == 'cached-list':
         try:
             sessions = json.loads(Path(sys.argv[2]).read_text())
@@ -186,25 +311,7 @@ def main():
             pass
         return
     if sys.argv[1] == 'restore':
-        selected = Path(sys.argv[2])
-        if selected.exists():
-            name = selected.read_text()
-            records = Path(sys.argv[3]).read_text().split('\0')
-            for index, record in enumerate(records, 1):
-                if record.split('\t', 1)[0] == name:
-                    if index == int(os.environ.get('FZF_POS', '0')):
-                        print('ignore')
-                    else:
-                        print(f'pos({index})')
-                    return
-        if not selected.exists():
-            current = os.environ.get('HELPFUL_SWITCHER_CURRENT')
-            records = Path(sys.argv[3]).read_text().split('\0')
-            index = next((i for i, record in enumerate(records, 1)
-                          if record.split('\t', 1)[0] == current), 1)
-            print(f'pos({index})')
-        else:
-            print('ignore')
+        print(restore_selection(Path(sys.argv[2]), Path(sys.argv[3])))
         return
     if sys.argv[1] == 'cached-preview':
         sessions = json.loads(Path(sys.argv[2]).read_text())
