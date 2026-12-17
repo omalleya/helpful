@@ -155,7 +155,7 @@ PR does that the ticket did not ask for.>
 ## 🔍 Files worth reviewing manually (ranked)
 A short table or list, highest-value first. For each: the path and the
 *specific thing to check there* — not "read this file" but "confirm the
-extraction is semantically identical to the old X" / "this is the only gate on
+extraction is semantically identical to the old X" / "this is the only check on
 agent-driven navigation". End with a one-line "if you only have time for two,
 read these and why."
 

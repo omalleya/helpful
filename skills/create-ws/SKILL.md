@@ -10,7 +10,8 @@ Spin up an isolated workspace for a branch: a git worktree under
 shell, the right pane is split with **Claude on top and Codex on bottom**.
 
 Repo-agnostic: it operates on the git repo you're currently in unless you
-name another with `--repo`. Nothing is hardcoded to a particular project.
+name another with `--repo`. From a linked worktree, `<repo>` is the primary
+checkout, not the invoking worktree.
 
 ## The work happens in the new pane — never in the invoking session
 
@@ -24,29 +25,18 @@ plus a self-contained brief in the worktree when you hold context a cold pane
 would lack — see step 3). Leave the pane idle only for a bare "make me a
 workspace" with no task attached.
 
-Argument: `$ARGUMENTS` — a **branch name** _or_ a short **task description**,
-optionally followed by an action keyword (`ship-ticket` or `ship-notion`) that
-boots the Claude pane straight into that skill. Shapes to support:
+Argument: `$ARGUMENTS` — a **branch name** _or_ a short **task description**:
 
 - `/create-ws aidan/proj-1234-widget` — make the ws; Claude pane sits **idle**.
 - `/create-ws add a retry to the webhook sync` — derive a branch from the
   description, make the ws, and **boot the Claude pane on that task** (via
   `--prompt`; seed a brief first if it needs more than a one-liner). The
   invoking session never implements it.
-- `/create-ws aidan/proj-1234-widget ship-ticket` — make the ws and **immediately
-  run `/ship-ticket`** in the Claude pane (implement to a draft PR).
-- `/create-ws aidan/proj-1234-widget ship-notion` — make the ws and **immediately
-  run `/ship-notion`** in the Claude pane (research + publish a plan to Notion,
-  no code).
 
 ## Steps
 
 1. **Parse `$ARGUMENTS`.** If empty, ask what to create; do not guess.
-   - **Action keyword.** If the text ends with `ship-ticket` or `ship-notion`
-     (with or without the leading `/`), that's a directive to auto-run that
-     skill — strip it off and remember which one for step 3. Any other trailing
-     word is just part of the branch/description.
-   - **Branch vs. description.** From the remaining text:
+   - **Branch vs. description.**
      - Contains a `/`, or is a single token with no spaces → treat it as the
        **branch name**, verbatim.
      - Free text (multiple words / a sentence) → derive a branch
@@ -58,21 +48,13 @@ boots the Claude pane straight into that skill. Shapes to support:
    a different repo in their message, pass it with `--repo <path>`.
 
 3. **Decide the Claude-pane prompt.**
-   - **`ship-ticket` directive present** → pass
-     `--prompt "/ship-ticket [ISSUE-1234] --here"`. Include the ticket if the
-     branch encodes one (`aidan/proj-1234-…` → `PROJ-1234`); otherwise just
-     `/ship-ticket --here` and it resolves the ticket from the branch. `--here`
-     keeps it in this worktree (never nests a ws inside a ws).
-   - **`ship-notion` directive present** → same as above but with
-     `--prompt "/ship-notion [ISSUE-1234] --here"` — research the ticket and
-     publish an implementation plan to a private Notion page (no code, no PR).
-   - **No directive, but a task description was given** → the invocation
+   - **Task description** → the invocation
      carries work, so initialize it in the new pane. Pass
      `--prompt "<the task>"`; when you already hold context the cold pane would
      lack (a diagnosis, a plan, findings from this conversation), first write a
      self-contained brief into the worktree (`PLAN.md`/`TASK.md`, or use
      `--brief`) and `--prompt` the pane to read it and begin.
-   - **No directive and only a bare branch name** → omit `--prompt`; the pane
+   - **Bare branch name** → omit `--prompt`; the pane
      stays idle for the user to drive. There is nothing to run.
 
 4. **Run the bundled script** — it does everything (slug, worktree, env,
@@ -93,6 +75,8 @@ boots the Claude pane straight into that skill. Shapes to support:
    - `--prompt <cmd>` — boot the Claude pane running this command (step 3).
      Omit it for an idle pane. Prefer this over the legacy positional
      `initial-prompt` since it doesn't force you to also pass a base-ref.
+   - `--model <name>` — launch the Claude pane with `claude --model <name>`
+     (e.g. `--model claude-opus-5-5`) instead of the default model.
    - `--plan` — boot the Claude pane read-only in plan mode
      (`claude --permission-mode plan`), for a "think first, don't touch"
      session. Usually paired with `--brief`.

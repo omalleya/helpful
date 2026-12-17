@@ -1,4 +1,5 @@
 ---
+name: comment-report
 description: Review the open review comments on the current branch's PR and report back how to handle each one — without commenting on the PR or changing code. Use when the user says "comment report", "/comment-report", "go through the PR comments", "triage the PR comments", or asks what to do about review feedback.
 ---
 

@@ -8,7 +8,7 @@ description: Iterate on an existing Notion doc — critically review it and leav
 Iterate on an **existing Notion doc**: review it, leave or answer comments, and
 apply clean updates. It's the counterpart to `/writeup` — writeup *creates* a
 doc, doc-review *iterates* on one. Lightweight by design: no worktree and no
-codebase-research pipeline (that heavyweight ticket→plan flow is `ship-notion`).
+codebase-research pipeline.
 
 Use the `mcp__*Notion*` tools (`ToolSearch("notion fetch comments update page")`).
 

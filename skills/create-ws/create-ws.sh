@@ -18,7 +18,7 @@
 #   --setup <cmd>    command to run in the shell pane after creation, in the new
 #                    worktree (e.g. "pnpm install"). Runs asynchronously.
 #   --prompt <cmd>   if given, the Claude pane launches running this prompt
-#                    immediately (e.g. "/ship-ticket --here"). Omit for an idle
+#                    immediately. Omit for an idle
 #                    Claude pane. Preferred over the positional form since it
 #                    doesn't require also passing a base-ref.
 set -euo pipefail
@@ -28,6 +28,7 @@ SETUP_CMD=""
 PROMPT_ARG=""
 PLAN=""
 BRIEF_FILE=""
+MODEL=""
 
 # Flags may precede the positionals.
 while [ $# -gt 0 ]; do
@@ -41,6 +42,8 @@ while [ $# -gt 0 ]; do
     --plan) PLAN=1; shift ;;
     --brief) BRIEF_FILE="${2:-}"; shift 2 ;;
     --brief=*) BRIEF_FILE="${1#*=}"; shift ;;
+    --model) MODEL="${2:-}"; shift 2 ;;
+    --model=*) MODEL="${1#*=}"; shift ;;
     --) shift; break ;;
     -*) echo "error: unknown option: $1" >&2; exit 1 ;;
     *) break ;;
@@ -53,7 +56,7 @@ BASE_REF="${2:-}"
 INIT_PROMPT="${PROMPT_ARG:-${3:-}}"
 
 usage() {
-  echo "usage: create-ws.sh [--repo <path>] [--setup <cmd>] [--prompt <cmd>] [--plan] [--brief <file>] <branch> [base-ref] [initial-prompt]" >&2
+  echo "usage: create-ws.sh [--repo <path>] [--setup <cmd>] [--prompt <cmd>] [--plan] [--brief <file>] [--model <name>] <branch> [base-ref] [initial-prompt]" >&2
 }
 
 if [ -z "$BRANCH" ]; then
@@ -106,11 +109,13 @@ if ! git -C "$REPO_CWD" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   echo "error: not a git repository: $REPO_CWD" >&2
   exit 1
 fi
-MAIN_ROOT="$(git -C "$REPO_CWD" worktree list --porcelain | awk '/^worktree /{print $2; exit}')"
-if [ -z "$MAIN_ROOT" ]; then
+if ! IFS= read -r -d '' first_entry < <(git -C "$REPO_CWD" worktree list --porcelain -z) ||
+   [[ "$first_entry" != 'worktree '* ]]; then
   echo "error: could not resolve main worktree root for: $REPO_CWD" >&2
   exit 1
 fi
+
+MAIN_ROOT="${first_entry#worktree }"
 
 # Slug for the worktree dir + tmux session: drop any owner/ prefix, lowercase,
 # keep [a-z0-9-], collapse/trim hyphens, prefer <= 32 chars on a hyphen
@@ -198,6 +203,7 @@ right_bottom="$(tmux split-window -v -t "$right_top" -c "$WT_DIR" -P -F '#{pane_
 # touching anything.
 CLAUDE_CMD='claude'
 [ -n "$PLAN" ] && CLAUDE_CMD="$CLAUDE_CMD --permission-mode plan"
+[ -n "$MODEL" ] && CLAUDE_CMD="$CLAUDE_CMD --model $MODEL"
 if [ -z "$INIT_PROMPT" ] && [ -n "$BRIEF_FILE" ]; then
   INIT_PROMPT='Read .handoff.md for the task brief, then work through an implementation plan. Do not make any changes yet — present the plan and wait for my go-ahead.'
 fi
@@ -221,5 +227,6 @@ echo "branch   : $BRANCH  (base: $BASE_REF)"
 echo "session  : $SESSION  (shell | claude / codex)"
 [ -n "$PLAN" ] && echo "mode     : plan  (claude --permission-mode plan, read-only)"
 [ -n "$BRIEF_FILE" ] && echo "brief    : .handoff.md  (seeded, git-ignored)"
+[ -n "$MODEL" ] && echo "model    : $MODEL  (claude --model)"
 [ -n "$SETUP_CMD" ] && echo "setup    : $SETUP_CMD  (running in shell pane)"
 echo "attach   : tmux attach -t $SESSION"
