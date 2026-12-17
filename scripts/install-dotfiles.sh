@@ -27,9 +27,10 @@ link() {
   echo "linked: $dest -> $src"
 }
 
-link claude/CLAUDE.md               "$HOME/.claude/CLAUDE.md"
+link agents/AGENTS.md               "$HOME/.claude/CLAUDE.md"
+link agents/AGENTS.md               "$HOME/.pi/agent/AGENTS.md"
 link claude/hooks/notify-desktop.sh "$HOME/.claude/hooks/notify-desktop.sh"
-link codex/AGENTS.md                "$HOME/.codex/AGENTS.md"
+link agents/AGENTS.md               "$HOME/.codex/AGENTS.md"
 link codex/hooks.json               "$HOME/.codex/hooks.json"
 
 # tmux config plus the two session popups. Linked rather than copied because

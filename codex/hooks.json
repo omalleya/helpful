@@ -1,5 +1,27 @@
 {
   "hooks": {
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @codex idle",
+            "timeout": 3,
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @codex waiting",
+            "timeout": 3,
+            "type": "command"
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "hooks": [
@@ -10,30 +32,45 @@
         ]
       }
     ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @codex working",
+            "timeout": 3,
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @codex idle",
+            "timeout": 3,
+            "type": "command"
+          }
+        ]
+      }
+    ],
     "SessionStart": [
       {
         "hooks": [
           {
-            "command": "SUPERSET_AGENT_ID=codex \"/Users/aidan/.superset/hooks/notify.sh\"",
-            "type": "command"
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "command": "bash '/Users/aidan/.codex/herdr-agent-state.sh' session",
-            "timeout": 10,
-            "type": "command"
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
             "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @codex idle",
-            "timeout": 3
+            "timeout": 3,
+            "type": "command"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "command": "/bin/sh -c 'rex __internal session-start --agent codex --feature-session-naming=false 2>/dev/null || true'",
+            "statusMessage": "Loading Rex terminal context",
+            "timeout": 5,
+            "type": "command"
           }
         ]
       }
@@ -43,14 +80,6 @@
         "hooks": [
           {
             "command": "$HOME/.helpful/tmux/set-agent-state.sh @codex done",
-            "type": "command"
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "command": "SUPERSET_AGENT_ID=codex \"/Users/aidan/.superset/hooks/notify.sh\"",
             "type": "command"
           }
         ]
@@ -82,58 +111,6 @@
           {
             "command": "$HOME/.helpful/tmux/set-agent-state.sh @codex working",
             "type": "command"
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "command": "SUPERSET_AGENT_ID=codex \"/Users/aidan/.superset/hooks/notify.sh\"",
-            "type": "command"
-          }
-        ]
-      }
-    ],
-    "PreToolUse": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @codex working",
-            "timeout": 3
-          }
-        ]
-      }
-    ],
-    "PermissionRequest": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @codex waiting",
-            "timeout": 3
-          }
-        ]
-      }
-    ],
-    "Interrupt": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @codex idle",
-            "timeout": 3
-          }
-        ]
-      }
-    ],
-    "SessionEnd": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @codex idle",
-            "timeout": 3
           }
         ]
       }

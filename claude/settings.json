@@ -32,10 +32,6 @@
         "hooks": [
           {
             "type": "command",
-            "command": "msg=$(jq -r '.message // \"Claude needs your attention\"' 2>/dev/null || echo 'Claude needs your attention'); \"$HOME/.claude/hooks/notify-desktop.sh\" \"$msg\" Ping"
-          },
-          {
-            "type": "command",
             "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @claude waiting"
           }
         ]
@@ -45,18 +41,6 @@
       {
         "matcher": "*",
         "hooks": [
-          {
-            "type": "command",
-            "command": "[ -n \"$SUPERSET_HOME_DIR\" ] && [ -x \"$SUPERSET_HOME_DIR/hooks/notify.sh\" ] && SUPERSET_AGENT_ID=claude \"$SUPERSET_HOME_DIR/hooks/notify.sh\" || true"
-          },
-          {
-            "type": "command",
-            "command": "afplay /System/Library/Sounds/Funk.aiff &"
-          },
-          {
-            "type": "command",
-            "command": "\"$HOME/.claude/hooks/notify-desktop.sh\" \"Permission needed\" Funk"
-          },
           {
             "type": "command",
             "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @claude waiting"
@@ -124,15 +108,6 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "[ -n \"$SUPERSET_HOME_DIR\" ] && [ -x \"$SUPERSET_HOME_DIR/hooks/notify.sh\" ] && SUPERSET_AGENT_ID=claude \"$SUPERSET_HOME_DIR/hooks/notify.sh\" || true"
-          }
-        ]
-      },
-      {
         "hooks": [
           {
             "type": "command",
@@ -142,15 +117,6 @@
       }
     ],
     "PostToolUseFailure": [
-      {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "[ -n \"$SUPERSET_HOME_DIR\" ] && [ -x \"$SUPERSET_HOME_DIR/hooks/notify.sh\" ] && SUPERSET_AGENT_ID=claude \"$SUPERSET_HOME_DIR/hooks/notify.sh\" || true"
-          }
-        ]
-      },
       {
         "hooks": [
           {
@@ -166,24 +132,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -n \"$SUPERSET_HOME_DIR\" ] && [ -x \"$SUPERSET_HOME_DIR/hooks/notify.sh\" ] && SUPERSET_AGENT_ID=claude \"$SUPERSET_HOME_DIR/hooks/notify.sh\" || true"
-          },
-          {
-            "type": "command",
             "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @claude idle"
           }
         ]
       }
     ],
     "SessionStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "[ -n \"$SUPERSET_HOME_DIR\" ] && [ -x \"$SUPERSET_HOME_DIR/hooks/notify.sh\" ] && SUPERSET_AGENT_ID=claude \"$SUPERSET_HOME_DIR/hooks/notify.sh\" || true"
-          }
-        ]
-      },
       {
         "hooks": [
           {
@@ -199,32 +153,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "afplay /System/Library/Sounds/Glass.aiff &"
-          },
-          {
-            "type": "command",
-            "command": "\"$HOME/.claude/hooks/notify-desktop.sh\" \"Done\" Glass"
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
             "command": "\"$HOME/.helpful/tmux/set-agent-state.sh\" @claude done"
           }
         ]
       }
     ],
     "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "[ -n \"$SUPERSET_HOME_DIR\" ] && [ -x \"$SUPERSET_HOME_DIR/hooks/notify.sh\" ] && SUPERSET_AGENT_ID=claude \"$SUPERSET_HOME_DIR/hooks/notify.sh\" || true"
-          }
-        ]
-      },
       {
         "hooks": [
           {
@@ -300,5 +234,6 @@
   "remoteControlAtStartup": true,
   "inputNeededNotifEnabled": true,
   "agentPushNotifEnabled": true,
-  "skipAutoPermissionPrompt": true
+  "skipAutoPermissionPrompt": true,
+  "autoMemoryDirectory": "~/.agents/memory"
 }
