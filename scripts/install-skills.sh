@@ -24,3 +24,13 @@ for skill in "$ROOT"/skills/*; do
   link_skill "$HOME/.claude/skills/$name" "$skill" "$name"
   link_skill "$HOME/.agents/skills/$name" "$skill" "$name"
 done
+
+# Aidan Mode is a Claude Code plugin and a set of standalone Codex skills.
+if [ -d "$ROOT/plugins/aidan-mode" ]; then
+  link_skill "$HOME/.claude/skills/aidan-mode" "$ROOT/plugins/aidan-mode" "aidan-mode"
+  for skill in "$ROOT"/plugins/aidan-mode/skills/*; do
+    [ -f "$skill/SKILL.md" ] || continue
+    name="$(basename "$skill")"
+    link_skill "$HOME/.agents/skills/$name" "$skill" "$name"
+  done
+fi

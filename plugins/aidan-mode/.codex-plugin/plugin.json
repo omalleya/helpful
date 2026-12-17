@@ -1,0 +1,17 @@
+{
+  "name": "aidan-mode",
+  "version": "0.1.0",
+  "description": "Autonomous engineering playbooks with direct verification.",
+  "author": {
+    "name": "Aidan O'Malley"
+  },
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Aidan Mode",
+    "shortDescription": "Route engineering tasks and verify the result.",
+    "longDescription": "Choose a focused playbook for engineering work, follow through on authorized steps, and report direct verification evidence.",
+    "developerName": "Aidan O'Malley",
+    "category": "Productivity",
+    "capabilities": ["Read", "Write"]
+  }
+}

@@ -23,6 +23,32 @@ cloned — hardcoded paths inside hooks reference `~/.helpful/...` so they work
 no matter where you keep the repo. `install-dotfiles.sh` creates the same
 symlink, so running either installer is enough.
 
+### Aidan Mode plugin
+
+[`plugins/aidan-mode`](plugins/aidan-mode/README.md) starts a cross-agent port of
+pstack's task-routing workflow. The same installer links it as a personal
+Claude Code plugin and links its four skills into Codex. In Claude Code, use
+`/aidan-mode:aidan-mode <task>`; in Codex, use `$aidan-mode` with the task in
+the same prompt. The plugin also includes `how`, `blast-radius`, and `show-me-your-work`.
+
+### Personal delivery workflow
+
+- `Aidan mode PROJ-1234` classifies the work, explains why and asks whether to plan or one-shot it. Append `plan` or `one-shot` to choose up front for either complexity. A bare issue key stays local. Simple tickets trigger `simplify-pr` above 500 additions plus deletions.
+- Plan with Plannotator and use Grill Me for open questions. Discuss existing Linear coverage and whether the team needs a shared issue, several issues or a project. Beads can divide one outcome into multiple steps. Include one final combined verification and desktop demo for multi-part work.
+- Requested implementations with passing local checks, code review and inspected visual evidence proceed automatically to a draft through `create-pr` under the standing instructions. Honor task-specific holds and repository restrictions.
+- Standalone: `simplify-pr` for scope and test cleanup. `verify-review` for a private three-reviewer loop, limited to five rounds including CI fixes.
+- `land-pr` reports on your open PRs. `land-pr watch 123` requests a background watch, not write access. For the read-only CLI run `python3 ~/.agents/skills/land-pr/watch.py 123 --wait 30` in the target repository with `gh` authenticated. Omit the number for all your open PRs. The CLI exits on change or expiry; only a running agent can continue the workflow. Test via `python3 -B -m unittest discover -s skills/land-pr` from this repo.
+
+In Pi use `/skill:<name>`; elsewhere request the skill by name. Background handoff requires host support.
+
+### Built into the workflow
+
+Adapted from [pstack](https://github.com/cursor/plugins/tree/main/pstack) for personal use. No additional plugin required.
+
+- Ask “where are we?” for `ketchup`: outstanding decisions, changes since your last check-in and what happens next. Cross-session catch-up is opt-in. The same format applies to longer PR and Bead handoffs.
+- `aidan-mode` narrows large results before delegation. When a consequential technical choice can't be settled cheaply, `arena` compares two independent approaches. No automatic competing edits.
+- `correct` combines weekly correction analysis and on-demand single-task reflection. At the next eligible implementation handoff at least seven calendar days after a report, the top-level agent can start a background audit. No scheduled process. Reports stay under `~/.agents/audits/`; review proposals in Plannotator before applying them. Say “skip the weekly audit” to opt out for a run. `python3 ~/.agents/skills/correct/weekly.py` checks eligibility without reading transcripts.
+
 ## Setup
 
 1. Copy `init.lua` to your Neovim config directory:

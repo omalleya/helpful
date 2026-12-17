@@ -1,0 +1,23 @@
+# Coordinate one feature across tasks
+
+## Before dispatch
+
+When the user chooses planning, prefer Plannotator plan mode. Keep a simple plan to the change and how to prove it. When material unknowns remain, use Grill Me to resolve them one at a time, with a recommended answer. Inspect the code for factual questions. Respect an active interview's checkpoint and output-selection rules; choose an implementation plan with the user before producing it. If the host cannot activate these modes, use the same interview style in chat and offer local annotation of the plan. Never claim a mode is active when it isn't. Submit the plan through native plan review when active, incorporate annotations and resubmit until the user approves the current version. An automatic or headless approval isn't user consent.
+
+## Decide how to track the work
+
+Discuss this when planning a backlog or before creating tracker items, not as a mandatory stop for a single implementation or one-shot without tracker work. Linear tracks product outcomes; Beads track implementation steps. Don't infer a Linear project from complexity alone or create one Linear issue per Bead.
+
+1. Start with supplied links. If coverage is unclear, ask whether a Linear project or related issues already exist. Reuse the existing structure where it fits. Check for duplicates before any authorized creation.
+2. Recommend a structure based on what the team needs to track. One outcome with several engineering steps can use one Linear issue shared by multiple Beads. Separately deliverable outcomes can use multiple issues within an existing project. For a new initiative with distinct milestones, owners or release dates, discuss a new Linear project with issues. Local-only planning can stay in Beads without new Linear objects.
+3. For an unsettled choice, show the proposed mapping and one alternative with the trade-off. Ask which fits before creating anything. Don't reopen a settled choice. Link each Bead to its relevant outcome and keep one combined verification task. Plan approval alone doesn't authorize tracker writes, implementation or publication.
+
+## Execution after authorization
+
+1. Record the original user outcome and one realistic example spanning the tasks. Include an important failure or denied case when relevant. Name the owner for each part and what remains unproven. Use the existing tracker or plan, not a second backlog. Don't create or edit tickets without permission.
+2. Separate independent work from actual dependencies. Use one writer and checkout per change. Keep the owner, branch, intended parent, pending edits and next check in the handoff. Revisit the split if a worker starts implementing a sibling's responsibility. Use `ship-bead` only for authorized implementation Beads, not for planning or the final acceptance task.
+   - **Stacked branches:** Start the next authorized branch from the exact parent SHA once required local CI passes, private `auto-code-review` explicitly approves that diff, and you’re confident no material change is likely. Don’t wait for hosted CI alone. Respect explicit holds and other dependencies.
+   - Keep one hosted CI watcher on the parent. Starting the child does not complete the parent. If the parent changes, notify the child owner, reconcile the base within authorization and repeat affected checks and review before delivery.
+3. Reuse or propose **one final dependent task: Verify the complete feature and record a desktop demo**. In Beads or Linear, depend on all required implementation tasks, not unrelated cleanup. The coordinator owns this task. Include the example, expected results, platform(s), required proof, and who can publish it. When authorized to create the plan's tickets, create the task with them and verify its dependencies. Otherwise leave it in the plan.
+4. At acceptance, verify the combined local revision includes all required changes. If not, identify the missing change; don't merge branches without permission. Use `desktop-demo` and repo setup guidance to run the real app and local services with synthetic data. Trace the same action through relevant UI, workflow and stored result. Inspect the recording and record the revision, outcome, gaps and local path. If the skill or environment is unavailable, report the missing proof; do not substitute a mock. For a genuinely nonvisual task explain why and provide direct runtime proof instead.
+5. Compare the result with the original example, not just each PR's checks. Send failures to their owners and repeat affected evidence after fixes. Don't close acceptance until proven. Publish only where authorized. Distinguish feature verification, merge, deployment and rollout.
