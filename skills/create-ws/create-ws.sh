@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Create a git worktree under <repo>/.worktrees/<slug> for a branch and open a
-# tmux session: left pane = shell, right pane split horizontally with Claude
+# tmux session: left pane = shell, right pane split horizontally with Pi
 # (top) and Codex (bottom). Works in any git repo, not one specific project.
 #
 # Usage:
-#   create-ws.sh [--repo <path>] [--setup <cmd>] [--prompt <cmd>] \
+#   create-ws.sh [--repo <path>] [--setup <cmd>] [--prompt <text>] \
 #     <branch> [base-ref] [initial-prompt]
 #
 #   <branch>         branch to create/check out (e.g. aidan/proj-1234-widget)
@@ -17,10 +17,9 @@
 #   --repo <path>    git repo to create the worktree in (default: current repo).
 #   --setup <cmd>    command to run in the shell pane after creation, in the new
 #                    worktree (e.g. "pnpm install"). Runs asynchronously.
-#   --prompt <cmd>   if given, the Claude pane launches running this prompt
-#                    immediately. Omit for an idle
-#                    Claude pane. Preferred over the positional form since it
-#                    doesn't require also passing a base-ref.
+#   --prompt <text>  initial Pi message; omit for an idle pane.
+#   --model <name>   override the configured Pi model.
+#   --plan           start Pi in restricted plan mode (requires --plan support).
 set -euo pipefail
 
 REPO_ARG=""
@@ -52,16 +51,25 @@ done
 
 BRANCH="${1:-}"
 BASE_REF="${2:-}"
-# --prompt wins; else the legacy 3rd positional. Empty = idle Claude pane.
+# --prompt wins; else the legacy 3rd positional. Empty = idle Pi pane unless a brief is supplied.
 INIT_PROMPT="${PROMPT_ARG:-${3:-}}"
 
 usage() {
-  echo "usage: create-ws.sh [--repo <path>] [--setup <cmd>] [--prompt <cmd>] [--plan] [--brief <file>] [--model <name>] <branch> [base-ref] [initial-prompt]" >&2
+  echo "usage: create-ws.sh [--repo <path>] [--setup <cmd>] [--prompt <text>] [--plan] [--brief <file>] [--model <name>] <branch> [base-ref] [initial-prompt]" >&2
 }
 
 if [ -z "$BRANCH" ]; then
   echo "error: branch name is required" >&2
   usage
+  exit 1
+fi
+
+if ! pi_bin="$(type -P pi)"; then
+  echo "error: Pi Agent (pi) is required" >&2
+  exit 1
+fi
+if [ -n "$PLAN" ] && ! "$pi_bin" --help | grep -E '^[[:space:]]*--plan([[:space:]]|$)' >/dev/null; then
+  echo "error: pi --plan is unavailable; enable the Pi plan-mode extension" >&2
   exit 1
 fi
 
@@ -187,7 +195,7 @@ if [ -n "$BRIEF_FILE" ]; then
   fi
 fi
 
-# tmux: left pane = shell; right pane split with Claude (top) + Codex (bottom),
+# tmux: left pane = shell; right pane split with Pi (top) + Codex (bottom),
 # all cwd'd into the worktree.
 workspace_window="$(tmux new-session -d -s "$SESSION" -c "$WT_DIR" -P -F '#{window_id}')"
 left_pane="$(tmux list-panes -t "$SESSION" -F '#{pane_id}' | head -1)"
@@ -198,21 +206,18 @@ tmux set-hook -aw -t "$left_pane" after-resize-window \
 right_top="$(tmux split-window -h -t "$left_pane" -c "$WT_DIR" -P -F '#{pane_id}')"
 right_bottom="$(tmux split-window -v -t "$right_top" -c "$WT_DIR" -P -F '#{pane_id}')"
 
-# Plan mode boots Claude read-only (--permission-mode plan); with a brief and
-# no explicit prompt, default to having it read the brief and plan without
-# touching anything.
-CLAUDE_CMD='claude'
-[ -n "$PLAN" ] && CLAUDE_CMD="$CLAUDE_CMD --permission-mode plan"
-[ -n "$MODEL" ] && CLAUDE_CMD="$CLAUDE_CMD --model $MODEL"
+pi_args=("$pi_bin")
+[ -n "$PLAN" ] && pi_args+=(--plan)
+[ -n "$MODEL" ] && pi_args+=(--model "$MODEL")
 if [ -z "$INIT_PROMPT" ] && [ -n "$BRIEF_FILE" ]; then
   INIT_PROMPT='Read .handoff.md for the task brief, then work through an implementation plan. Do not make any changes yet — present the plan and wait for my go-ahead.'
 fi
 
-if [ -n "$INIT_PROMPT" ]; then
-  tmux send-keys -t "$right_top" "$CLAUDE_CMD $(printf '%q' "$INIT_PROMPT")" Enter
-else
-  tmux send-keys -t "$right_top" "$CLAUDE_CMD" Enter
-fi
+# Pi treats a leading @ as a file argument even after --.
+[[ "$INIT_PROMPT" == @* ]] && INIT_PROMPT=" $INIT_PROMPT"
+[ -n "$INIT_PROMPT" ] && pi_args+=(-- "$INIT_PROMPT")
+printf -v pi_command '%q ' "${pi_args[@]}"
+tmux send-keys -t "$right_top" "$pi_command" Enter
 tmux send-keys -t "$right_bottom" 'codex' Enter
 
 if [ -n "$SETUP_CMD" ]; then
@@ -224,9 +229,9 @@ tmux select-pane -t "$left_pane"
 echo "repo     : $MAIN_ROOT"
 echo "worktree : $WT_DIR"
 echo "branch   : $BRANCH  (base: $BASE_REF)"
-echo "session  : $SESSION  (shell | claude / codex)"
-[ -n "$PLAN" ] && echo "mode     : plan  (claude --permission-mode plan, read-only)"
+echo "session  : $SESSION  (shell | pi / codex)"
+[ -n "$PLAN" ] && echo "mode     : plan  (pi --plan, restricted)"
 [ -n "$BRIEF_FILE" ] && echo "brief    : .handoff.md  (seeded, git-ignored)"
-[ -n "$MODEL" ] && echo "model    : $MODEL  (claude --model)"
+[ -n "$MODEL" ] && echo "model    : $MODEL  (pi --model)"
 [ -n "$SETUP_CMD" ] && echo "setup    : $SETUP_CMD  (running in shell pane)"
 echo "attach   : tmux attach -t $SESSION"
